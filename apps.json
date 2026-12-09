@@ -1,0 +1,171 @@
+{
+  "install_dir": "~/Documents/Apps",
+  "start_menu_subfolder": "",
+  "create_desktop_shortcuts": false,
+  "apps": [
+    {
+      "id": "vscodium",
+      "name": "VSCodium",
+      "github_repo": "VSCodium/vscodium",
+      "asset_regex": "^VSCodium-win32-x64-.*\\.zip$",
+      "archive_type": "zip",
+      "strip_root_folder": false,
+      "preserve_dirs": [
+        "data"
+      ],
+      "bin_dirs": [
+        "."
+      ],
+      "wrappers": [
+        {
+          "name": "code.cmd",
+          "content": "@echo off\r\n\"{app_dir}\\VSCodium.exe\" %*\r\n"
+        }
+      ],
+      "shortcuts": [
+        {
+          "name": "VSCodium",
+          "target": "VSCodium.exe",
+          "icon": "VSCodium.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": [
+        {
+          "key_name": "VSCodium",
+          "label": "Open with VSCodium",
+          "exe": "VSCodium.exe",
+          "scopes": [
+            "files",
+            "directories",
+            "background"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "atlauncher",
+      "name": "ATLauncher",
+      "github_repo": "ATLauncher/ATLauncher",
+      "asset_regex": "^ATLauncher-.*\\.jar$",
+      "archive_type": "file",
+      "target_filename": "ATLauncher.jar",
+      "in_place": true,
+      "icon_url": "https://raw.githubusercontent.com/ATLauncher/ATLauncher/master/src/main/resources/assets/image/icon.png",
+      "icon_from_archive": {
+        "archive": "ATLauncher.jar",
+        "pattern": "(?i)(^|/)assets/image/(default-)?icon\\.(png|ico)$"
+      },
+      "icon_filename": "ATLauncher.ico",
+      "bin_dirs": [],
+      "wrappers": [
+        {
+          "name": "play.bat",
+          "content": "@echo off\r\ncd /d \"%~dp0\"\r\nwhere javaw >nul 2>nul\r\nif %errorlevel%==0 (\r\n    start \"\" javaw -jar \"%~dp0ATLauncher.jar\"\r\n) else (\r\n    java -jar \"%~dp0ATLauncher.jar\"\r\n)\r\n"
+        }
+      ],
+      "shortcuts": [
+        {
+          "name": "ATLauncher",
+          "target": "play.bat",
+          "via_cmd": true,
+          "icon": "ATLauncher.ico",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "portablegit",
+      "name": "PortableGit",
+      "github_repo": "git-for-windows/git",
+      "asset_regex": "^PortableGit-.*-64-bit\\.7z\\.exe$",
+      "archive_type": "7z",
+      "strip_root_folder": false,
+      "preserve_dirs": [],
+      "bin_dirs": [
+        "cmd",
+        "usr/bin"
+      ],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Git Bash",
+          "target": "git-bash.exe",
+          "icon": "git-bash.exe",
+          "args": "--cd-to-home"
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "url": "https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe",
+      "download_filename": "SteamSetup.exe",
+      "archive_type": "7z",
+      "extract_include": [
+        "steam.exe"
+      ],
+      "in_place": true,
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Steam",
+          "target": "steam.exe",
+          "icon": "steam.exe",
+          "args": ""
+        }
+      ],
+      "post_install_run": {
+        "target": "steam.exe",
+        "args": "",
+        "wait": false
+      },
+      "context_menus": []
+    },
+    {
+      "id": "mixtapes",
+      "name": "Mixtapes",
+      "github_repo": "m-obeid/Mixtapes",
+      "include_prereleases": true,
+      "asset_regex": "^Mixtapes-.*-windows-portable\\.zip$",
+      "archive_type": "zip",
+      "strip_root_folder": true,
+      "preserve_dirs": [],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Mixtapes",
+          "target": "Mixtapes.exe",
+          "icon": "Mixtapes.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "vesktop",
+      "name": "Vesktop",
+      "github_repo": "Vencord/Vesktop",
+      "asset_regex": "(?i)^Vesktop-.*-win\\.zip$",
+      "asset_exclude_regex": "(?i)(arm64|ia32|blockmap|sha)",
+      "archive_type": "zip",
+      "strip_root_folder": true,
+      "preserve_dirs": [],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Vesktop",
+          "target": "Vesktop.exe",
+          "icon": "Vesktop.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    }
+  ]
+}
