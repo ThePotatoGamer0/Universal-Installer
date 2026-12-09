@@ -26,12 +26,12 @@ from typing import Any, Callable, Generic, Iterator, TypeVar
 
 # Set this to your raw GitHub manifest URL once hosted, e.g.:
 # "https://raw.githubusercontent.com/<username>/<repo>/main/apps.json"
-MANIFEST_URL = ""
+MANIFEST_URL = "https://raw.githubusercontent.com/ThePotatoGamer0/Universal-Installer/refs/heads/main/apps.json"
 
 # Optional: Set explicitly if setup_apps.py is hosted in a different location.
 # If left empty, it automatically derives from MANIFEST_URL by replacing
 # "/apps.json" with "/setup_apps.py".
-SCRIPT_URL = ""
+SCRIPT_URL = "https://raw.githubusercontent.com/ThePotatoGamer0/Universal-Installer/refs/heads/main/setup_apps.py"
 
 USER_AGENT = "PortableAppSetup/13.0"
 MAX_PARALLEL_INSTALLS = 4
