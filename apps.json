@@ -429,6 +429,39 @@
       "context_menus": []
     },
     {
+      "id": "vivaldi",
+      "name": "Vivaldi",
+      "description": "A web browser.",
+      "info": "Runs as a standalone install inside its own folder rather than using Program Files. It updates itself.",
+      "tags": [
+        "Browser"
+      ],
+      "tested": "Untested",
+      "url": "https://downloads.vivaldi.com/stable/Vivaldi.x64.exe",
+      "download_filename": "Vivaldi.x64.exe",
+      "archive_type": "7z",
+      "extract_include": [
+        "Vivaldi-bin/*"
+      ],
+      "nested_archive": "vivaldi.7z",
+      "strip_root_folder": true,
+      "install_once": true,
+      "preserve_dirs": [
+        "User Data"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Vivaldi",
+          "target": "vivaldi.exe",
+          "icon": "vivaldi.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
       "id": "python",
       "name": "Python (portable)",
       "hidden": true,

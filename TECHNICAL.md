@@ -127,6 +127,7 @@ Top-level keys: `install_dir`, `start_menu_subfolder`, `create_desktop_shortcuts
 | `target_filename` | Required for `archive_type: file`. |
 | `strip_root_folder` | Unwrap a single top-level folder. |
 | `extract_include` | **7z only.** Case-insensitive allow-list of paths/globs to extract. |
+| `nested_archive` | **7z only.** Name of an inner archive inside the downloaded file (e.g. `vivaldi.7z`). When set, that member is extracted first and `extract_include`/`strip_root_folder` apply to its contents. Use for wrapper installers that bundle the real payload as a nested archive. |
 | `preserve_dirs` | Folders kept across a clean reinstall (e.g. `data`). |
 | `in_place` | Overlay files instead of replacing the folder. |
 | `install_once` | Seed the app once; skip later runs if it is installed and unchanged (for self-updating apps like Steam). |

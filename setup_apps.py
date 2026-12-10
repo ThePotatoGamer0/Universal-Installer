@@ -1889,6 +1889,43 @@ def atomic_deploy_staged_tree(
         cleanup_sandbox_temp_dir(rollback_root, base_install_dir)
 
 
+def _extract_nested_member(
+    outer_archive: Path,
+    staging_dir: Path,
+    seven_zip: Path,
+    nested_name: str,
+    sink: ProgressSink,
+) -> Path:
+    """
+    Pull a single named member (e.g. 'vivaldi.7z') out of an outer archive into
+    a scratch folder and return its path. The caller then extracts it properly.
+    """
+    entries = _list_archive_entries(seven_zip, outer_archive)
+    match = next(
+        (e for e in entries if Path(e).name.lower() == nested_name.lower()),
+        None,
+    )
+    if match is None:
+        raise RuntimeError(
+            f"Expected '{nested_name}' inside '{outer_archive.name}', found: {entries[:8]}"
+        )
+
+    holder = staging_dir / "_nested"
+    holder.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run(
+        [str(seven_zip), "x", str(outer_archive), f"-o{holder}", "-y", match],
+        capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        raise RuntimeError(f"Failed to extract '{match}' (exit {proc.returncode}): {detail}")
+
+    inner = holder / Path(match).name
+    if not inner.exists():
+        raise RuntimeError(f"Expected '{match}' after extraction but it is missing.")
+    return inner
+
+
 def install_archive_or_file(
     archive_type: str,
     downloaded_file: Path,
@@ -1901,6 +1938,7 @@ def install_archive_or_file(
     target_filename: str,
     extract_include: list[str] | None,
     sink: ProgressSink,
+    nested_archive: str | None = None,
 ) -> None:
     staging_dir = make_sandbox_temp_dir(base_install_dir, prefix="stage_")
     try:
@@ -1911,9 +1949,24 @@ def install_archive_or_file(
         elif archive_type == "7z":
             if seven_zip_bin is None:
                 raise RuntimeError("7-Zip binary was not initialized.")
-            sink.set_detail("extracting 7z")
-            extract_7z_to_staging(downloaded_file, staging_dir, seven_zip_bin, extract_include)
-            source_root = resolve_extracted_root(staging_dir, strip_root)
+            if nested_archive:
+                # The outer exe is a thin wrapper around one inner archive (e.g.
+                # Vivaldi's setup exe contains just vivaldi.7z). Pull only that
+                # file out, then extract the real payload into a clean folder so
+                # the wrapper and scratch files never reach the app directory.
+                sink.set_detail("extracting installer")
+                inner_path = _extract_nested_member(
+                    downloaded_file, staging_dir, seven_zip_bin, nested_archive, sink
+                )
+                payload_dir = staging_dir / "_payload"
+                payload_dir.mkdir(parents=True, exist_ok=True)
+                sink.set_detail(f"unpacking {inner_path.name}")
+                extract_7z_to_staging(inner_path, payload_dir, seven_zip_bin, extract_include)
+                source_root = resolve_extracted_root(payload_dir, strip_root)
+            else:
+                sink.set_detail("extracting 7z")
+                extract_7z_to_staging(downloaded_file, staging_dir, seven_zip_bin, extract_include)
+                source_root = resolve_extracted_root(staging_dir, strip_root)
         else:
             sink.set_detail(target_filename)
             shutil.copy2(downloaded_file, staging_dir / target_filename)
@@ -2369,6 +2422,7 @@ def install_app_worker(
                 in_place=in_place,
                 target_filename=target_name,
                 extract_include=app.get("extract_include"),
+                nested_archive=app.get("nested_archive"),
                 sink=reporter,
             )
         finally:
