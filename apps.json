@@ -52,9 +52,10 @@
     {
       "id": "atlauncher",
       "name": "ATLauncher",
-      "description": "Minecraft launcher with modpack support.",
+      "description": "A Minecraft launcher for modpacks. Runs as a Java app and uses the Java already installed on your PC, instead of bundled binaries.",
       "tags": [
-        "Games"
+        "Games",
+        "Java"
       ],
       "tested": "Confirmed",
       "github_repo": "ATLauncher/ATLauncher",
