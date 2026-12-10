@@ -122,7 +122,7 @@
       "id": "steam",
       "name": "Steam",
       "description": "The Steam games store and client.",
-      "info": "Installs a small bootstrap that updates itself from then on.",
+      "info": "It is installed once, then updates itself. The installer does not manage or update Steam after that.",
       "warning": "Games that use anti-cheat, or launchers that need admin rights, will not install. Signing in, browsing your library and installing other games works normally.",
       "tags": [
         "Games"
