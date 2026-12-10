@@ -157,7 +157,9 @@ never install an empty folder or wipe an existing install).
 Each app installs in these steps, surfaced on the live multi-app board:
 
 1. Resolve the download URL (GitHub release asset or direct `url`).
-2. Ensure a 7-Zip extractor (bootstrap `7za.exe` if none is present).
+2. Ensure a 7-Zip extractor, in this order: a 7-Zip installed through this tool
+   (the `7zip` app's receipt), then one on the system, then a bootstrapped
+   `7za.exe`.
 3. Download into `~/Documents/Apps/.tmp`, verify `Content-Length` and any `sha256`.
 4. Extract into staging and **atomically deploy** into `~/Documents/Apps/<id>`:
    a rollback backup is kept until the new tree is fully in place, and

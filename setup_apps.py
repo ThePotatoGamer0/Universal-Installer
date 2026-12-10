@@ -1507,6 +1507,29 @@ def install_app_icon(app: dict, app_dir: Path, sink: ProgressSink) -> Path | Non
     raise RuntimeError("; ".join(errors) if errors else "No icon source succeeded.")
 
 
+def _find_installed_7zip(base_install_dir: Path) -> Path | None:
+    """
+    Return a 7z.exe from a 7-Zip installed through this tool, if present.
+
+    Looks at the install_log.json receipt for the '7zip' app and checks a few
+    likely exe locations inside its folder (the official 7-Zip installer layout
+    keeps 7z.exe at the root; some portable builds nest it).
+    """
+    try:
+        entry = load_install_log(base_install_dir).get("apps", {}).get("7zip")
+    except Exception:
+        return None
+    if not entry:
+        return None
+
+    candidate_dir = Path(entry.get("app_dir") or (base_install_dir / "7zip"))
+    for rel in ("7z.exe", "7za.exe", "7-Zip/7z.exe", "Files/7z.exe", "bin/7z.exe"):
+        exe = candidate_dir / rel
+        if exe.is_file():
+            return exe
+    return None
+
+
 def find_or_bootstrap_7zip(
     base_install_dir: Path,
     reporter: AppRowReporter,
@@ -1517,6 +1540,14 @@ def find_or_bootstrap_7zip(
     threads show [ WAIT ] while the first thread caches 7za.exe.
     """
     with acquire_with_wait(_SEVEN_ZIP_LOCK, reporter, "Waiting for 7-Zip setup..."):
+        # Prefer a 7-Zip the user installed through this tool (e.g. the "7zip"
+        # manifest entry). Its receipt in install_log.json points at the folder,
+        # so we can reuse the full 7z.exe instead of bootstrapping 7za.exe.
+        installed_7z = _find_installed_7zip(base_install_dir)
+        if installed_7z is not None:
+            reporter.set_detail("installed 7-Zip")
+            return installed_7z
+
         for candidate_name in ("7z.exe", "7za.exe"):
             found = shutil.which(candidate_name)
             if found:

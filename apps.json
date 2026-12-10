@@ -244,6 +244,133 @@
       "context_menus": []
     },
     {
+      "id": "7zip",
+      "name": "7-Zip",
+      "description": "A file archiver for compressing and extracting archives.",
+      "info": "Once installed, the installer uses this copy to unpack other apps instead of downloading its own.",
+      "tags": [
+        "Tools"
+      ],
+      "tested": "Untested",
+      "github_repo": "ip7z/7zip",
+      "asset_regex": "^7z\\d+-x64\\.exe$",
+      "asset_exclude_regex": "(?i)(arm|extra|src|linux|mac|msi)",
+      "archive_type": "7z",
+      "strip_root_folder": false,
+      "install_once": true,
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "7-Zip File Manager",
+          "target": "7zFM.exe",
+          "icon": "7zFM.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "notepadpp",
+      "name": "Notepad++",
+      "description": "A text and code editor for Windows.",
+      "info": "The portable build updates itself. Your settings are stored in its folder.",
+      "tags": [
+        "Editor",
+        "Developer"
+      ],
+      "tested": "Untested",
+      "github_repo": "notepad-plus-plus/notepad-plus-plus",
+      "asset_regex": "(?i)^npp\\.[\\d.]+\\.portable\\.x64\\.7z$",
+      "asset_exclude_regex": "(?i)(arm64|minimalist|\\.sig$)",
+      "archive_type": "7z",
+      "strip_root_folder": false,
+      "install_once": true,
+      "preserve_dirs": [
+        "plugins",
+        "themes",
+        "userDefineLangs",
+        "functionList",
+        "backup",
+        "session.xml",
+        "config.xml"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Notepad++",
+          "target": "notepad++.exe",
+          "icon": "notepad++.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": [
+        {
+          "key_name": "Notepad++",
+          "label": "Edit with Notepad++",
+          "exe": "notepad++.exe",
+          "scopes": [
+            "files"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "obs",
+      "name": "OBS Studio",
+      "description": "Software for recording your screen and streaming.",
+      "tags": [
+        "Media"
+      ],
+      "tested": "Untested",
+      "github_repo": "obsproject/obs-studio",
+      "asset_regex": "^OBS-Studio-[\\d.]+-Windows-x64\\.zip$",
+      "asset_exclude_regex": "(?i)(arm64|pdb|installer)",
+      "archive_type": "zip",
+      "strip_root_folder": false,
+      "preserve_dirs": [
+        "config",
+        "scenes"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "OBS Studio",
+          "target": "bin/64bit/obs64.exe",
+          "icon": "bin/64bit/obs64.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "audacity",
+      "name": "Audacity",
+      "description": "An audio editor for recording and editing sound.",
+      "tags": [
+        "Media"
+      ],
+      "tested": "Untested",
+      "github_repo": "audacity/audacity",
+      "asset_regex": "(?i)^audacity-win-[\\d.]+-x86_64\\.7z$",
+      "asset_exclude_regex": "(?i)(arm64|msi)",
+      "archive_type": "7z",
+      "strip_root_folder": true,
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Audacity",
+          "target": "bin/Audacity4.exe",
+          "icon": "bin/Audacity4.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
       "id": "python",
       "name": "Python (portable)",
       "hidden": true,
