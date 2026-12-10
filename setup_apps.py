@@ -3,16 +3,20 @@ import ctypes
 import fnmatch
 import hashlib
 import html
+import http.server
 import json
 import os
 import re
+import secrets
 import shutil
+import socket
 import struct
 import subprocess
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 import winreg
@@ -428,6 +432,18 @@ class AppRowReporter(ProgressSink):
         self._app_id = app_id
         self._active_step = "Starting"
         self._active_detail = ""
+        self._observers: list[ProgressSink] = []
+
+    def attach_observer(self, observer: ProgressSink) -> None:
+        """Adds a second progress sink, e.g. the web page, alongside the board."""
+        self._observers.append(observer)
+
+    def _mirror(self, step_label: str, detail: str) -> None:
+        for observer in self._observers:
+            try:
+                observer.set_detail(f"{step_label}: {detail}" if detail else step_label)
+            except Exception:
+                pass
 
     def start_step(self, step_label: str, detail: str = "") -> None:
         self._active_step = step_label
@@ -438,10 +454,12 @@ class AppRowReporter(ProgressSink):
             detail=detail,
             status="running",
         )
+        self._mirror(step_label, detail)
 
     def set_detail(self, detail: str) -> None:
         self._active_detail = detail
         self._board.update_row(self._app_id, detail=detail)
+        self._mirror(self._active_step, detail)
 
     def set_waiting(self, wait_reason: str) -> None:
         self._board.update_row(
@@ -451,6 +469,7 @@ class AppRowReporter(ProgressSink):
             status="waiting",
             log_line_on_fallback=True,
         )
+        self._mirror(wait_reason, "")
 
     def resume_running(self) -> None:
         self._board.update_row(
@@ -459,6 +478,7 @@ class AppRowReporter(ProgressSink):
             detail=self._active_detail,
             status="running",
         )
+        self._mirror(self._active_step, self._active_detail)
 
     def finish_ok(self, detail: str = "Installed") -> None:
         self._board.update_row(
@@ -468,6 +488,7 @@ class AppRowReporter(ProgressSink):
             status="done",
             log_line_on_fallback=True,
         )
+        self._mirror("Completed", detail)
 
     def finish_skipped(self, reason: str) -> None:
         self._board.update_row(
@@ -477,6 +498,7 @@ class AppRowReporter(ProgressSink):
             status="skip",
             log_line_on_fallback=True,
         )
+        self._mirror("Skipped", reason)
 
     def finish_failed(self, failed_step: str, reason: str) -> None:
         self._board.update_row(
@@ -486,6 +508,7 @@ class AppRowReporter(ProgressSink):
             status="fail",
             log_line_on_fallback=True,
         )
+        self._mirror(f"Failed: {failed_step}", reason)
 
 
 @contextmanager
@@ -2235,6 +2258,365 @@ def delete_hkcu_registry_tree(subkey_path: str) -> bool:
         return False
 
 
+WEB_MODE_SITE = "https://install.potatogamer.uk/apps"
+
+
+class WebSession:
+    """
+    State shared between the local HTTP server and the install workers.
+
+    The server is deliberately short lived: it starts when the user picks Web
+    mode, serves the apps page, and stops when the tab goes away.
+    """
+
+    def __init__(self, token: str) -> None:
+        self.token = token
+        self.lock = threading.Lock()
+        self.apps: dict[str, dict] = {}          # id -> latest state snapshot
+        self.install_lock = threading.Lock()     # one install batch at a time
+        self.busy: str | None = None             # id currently installing, if any
+        self.last_seen = time.monotonic()
+        self.stopped = threading.Event()
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            return {"busy": self.busy, "apps": [dict(entry) for entry in self.apps.values()]}
+
+    def set_app(self, app_id: str, **fields: Any) -> None:
+        with self.lock:
+            entry = self.apps.setdefault(app_id, {"id": app_id, "status": "idle"})
+            entry.update(fields)
+
+    def touch(self) -> None:
+        self.last_seen = time.monotonic()
+
+    def idle_seconds(self) -> float:
+        return time.monotonic() - self.last_seen
+
+
+class _WebSink(ProgressSink):
+    """Bridges installer progress into the WebSession for the apps page."""
+
+    def __init__(self, session: WebSession, app_id: str):
+        self._session = session
+        self._app_id = app_id
+
+    def set_detail(self, detail: str) -> None:
+        self._session.set_app(self._app_id, step=detail)
+
+
+def _web_origin_allowed(origin: str | None) -> bool:
+    """Only the Universal-Installer site may read responses from this server."""
+    if not origin:
+        return False
+    # Exact matches only. A `null` origin (file:// pages) is rejected on purpose.
+    if origin in ("https://install.potatogamer.uk", "https://www.install.potatogamer.uk"):
+        return True
+    # Allow local copies of the site while developing it.
+    return bool(re.fullmatch(r"http://(localhost|127\.0\.0\.1)(:\d+)?", origin))
+
+
+def find_free_port() -> int:
+    """Asks the OS for a free loopback port, then releases it for the server."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def _make_web_handler(session: WebSession, manifest: dict, base_install_dir: Path, config: dict):
+    """Builds the request handler class. Kept per session so it can hold state."""
+    apps_by_id = {app["id"]: app for app in manifest["apps"] if not app.get("hidden")}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        server_version = "UniversalInstaller"
+        protocol_version = "HTTP/1.1"
+
+        # Keep the console quiet; this runs windowless anyway.
+        def log_message(self, fmt: str, *args: Any) -> None:
+            pass
+
+        def _cors(self) -> None:
+            origin = self.headers.get("Origin")
+            if _web_origin_allowed(origin):
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Session")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+
+        def _json(self, status: int, payload: Any) -> None:
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self._cors()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _token_ok(self) -> bool:
+            supplied = self.headers.get("X-Session") or ""
+            if not supplied:
+                # The page's unload handler cannot set headers, so a passed
+                # ?token= is also accepted.
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                supplied = (query.get("token") or [""])[0]
+            if not supplied:
+                return False
+            # compare_digest needs ASCII-only str of the same type on both sides.
+            return secrets.compare_digest(supplied.encode("utf-8"), session.token.encode("utf-8"))
+
+        def do_OPTIONS(self) -> None:  # noqa: N802 (http.server naming)
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self._cors()
+            self.end_headers()
+
+        def do_GET(self) -> None:  # noqa: N802
+            path = urllib.parse.urlsplit(self.path).path
+            if path == "/ping":
+                # Unauth call, used only to show that the server is alive.
+                self._json(200, {"ok": True})
+                return
+            if not self._token_ok():
+                self._json(403, {"ok": False, "error": "Bad or missing session token."})
+                return
+            if path == "/state":
+                session.touch()
+                snap = session.snapshot()
+                snap["ok"] = True
+                with session.lock:
+                    snap["catalog"] = [
+                        {
+                            "id": app["id"],
+                            "name": app["name"],
+                            "status": session.apps.get(app["id"], {}).get("status", "idle"),
+                            "step": session.apps.get(app["id"], {}).get("step", ""),
+                            "installed": session.apps.get(app["id"], {}).get("installed", False),
+                        }
+                        for app in apps_by_id.values()
+                    ]
+                self._json(200, snap)
+                return
+            if path == "/close":
+                # The page is done; shut the server down and free the port.
+                # GET so the page can reach it with a plain request (an
+                # image-style load) that needs no CORS preflight.
+                self._json(200, {"ok": True})
+                session.stopped.set()
+                return
+            self._json(404, {"ok": False, "error": "Not found."})
+
+        def do_POST(self) -> None:  # noqa: N802
+            path = urllib.parse.urlsplit(self.path).path
+            if not self._token_ok():
+                self._json(403, {"ok": False, "error": "Bad or missing session token."})
+                return
+            session.touch()
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                payload = json.loads(self.rfile.read(length) or b"{}")
+            except (ValueError, TypeError):
+                self._json(400, {"ok": False, "error": "Invalid JSON."})
+                return
+
+            if path == "/install":
+                app_id = str(payload.get("id", "")).strip().lower()
+                app = apps_by_id.get(app_id)
+                if app is None:
+                    self._json(404, {"ok": False, "error": f"Unknown app '{app_id}'."})
+                    return
+                if not session.install_lock.acquire(blocking=False):
+                    self._json(409, {"ok": False, "error": "An install is already running."})
+                    return
+                session.set_app(app_id, status="queued", step="Queued", installed=False)
+                threading.Thread(
+                    target=_web_install_one,
+                    args=(session, app, manifest, base_install_dir, config),
+                    daemon=True,
+                ).start()
+                self._json(202, {"ok": True, "id": app_id})
+                return
+
+            self._json(404, {"ok": False, "error": "Not found."})
+
+    return Handler
+
+
+def _web_install_one(
+    session: WebSession,
+    app: dict,
+    manifest: dict,
+    base_install_dir: Path,
+    config: dict,
+) -> None:
+    """Installs a single app on behalf of the web page and reports progress."""
+    try:
+        session.busy = app["id"]
+        session.set_app(app["id"], status="running", step="Starting")
+        reports = execute_install_batch_with_recovery(
+            selected_apps=[app],
+            manifest_hash=config["manifest_hash"],
+            base_install_dir=base_install_dir,
+            start_menu_subfolder=config["start_menu_subfolder"],
+            create_desktop=config["create_desktop"],
+            force_reinstall_map={app["id"]: False},
+            is_auto_update=False,
+            non_interactive=True,
+            sink_factory=lambda aid: _WebSink(session, aid),
+        )
+        update_run_metadata(base_install_dir, config["manifest_hash"])
+        rep = reports[0] if reports else None
+        if rep is None:
+            session.set_app(app["id"], status="failed", step="No result", error="No result.")
+        else:
+            status = {
+                OutcomeStatus.OK: "installed",
+                OutcomeStatus.SKIPPED: "skipped",
+                OutcomeStatus.FAILED: "failed",
+            }[rep.status]
+            session.set_app(
+                app["id"],
+                status=status,
+                step=rep.detail or status,
+                installed=rep.status in (OutcomeStatus.OK, OutcomeStatus.SKIPPED),
+                error=rep.detail if rep.status is OutcomeStatus.FAILED else "",
+            )
+    except Exception as exc:  # never let a worker kill the session silently
+        session.set_app(app["id"], status="failed", step=str(exc), error=str(exc))
+    finally:
+        session.busy = None
+        session.install_lock.release()
+
+
+def run_headless_install(
+    app_id: str,
+    manifest: dict,
+    manifest_hash: str,
+    base_install_dir: Path,
+    start_menu_subfolder: str,
+    create_desktop: bool,
+) -> int:
+    """Installs one app with no prompts and prints the result (`--install`)."""
+    ensure_valid_stdio()
+    wanted = app_id.strip().lower()
+    app = next(
+        (a for a in manifest["apps"] if a["id"] == wanted and not a.get("hidden")),
+        None,
+    )
+    if app is None:
+        print(f"[!] No installable app with id '{wanted}'. See 'python setup_apps.py' for the list.")
+        return 2
+
+    logged = load_install_log(base_install_dir).get("apps", {})
+    if app["id"] in logged:
+        print(f"[i] {app['name']} is already installed.")
+        return 0
+
+    print(f"[i] Installing {app['name']}...")
+    reports = execute_install_batch_with_recovery(
+        selected_apps=[app],
+        manifest_hash=manifest_hash,
+        base_install_dir=base_install_dir,
+        start_menu_subfolder=start_menu_subfolder,
+        create_desktop=create_desktop,
+        force_reinstall_map={app["id"]: False},
+        is_auto_update=False,
+        non_interactive=True,
+    )
+    update_run_metadata(base_install_dir, manifest_hash)
+    rep = reports[0] if reports else None
+    if rep is not None and rep.status is OutcomeStatus.OK:
+        print(f"[OK] {app['name']} installed.")
+        return 0
+    detail = rep.detail if rep else "no result"
+    print(f"[!] {app['name']} failed: {detail}")
+    return 1
+
+
+def run_web_mode(
+    manifest: dict,
+    manifest_hash: str,
+    base_install_dir: Path,
+    start_menu_subfolder: str,
+    create_desktop: bool,
+    open_browser: bool = True,
+) -> int:
+    """
+    Runs a one-off local control server for the apps page, then exits.
+
+    The page is opened at WEB_MODE_SITE with a one-time token. Only that tab
+    can talk to the server, and the server shuts down when the page asks it to
+    (POST /close) or after a period with no requests.
+    """
+    ensure_valid_stdio()
+    token = secrets.token_urlsafe(24)
+    session = WebSession(token)
+
+    # Seed installed state from install_log.json so the page can show it.
+    try:
+        logged = load_install_log(base_install_dir).get("apps", {})
+    except Exception:
+        logged = {}
+    for app in manifest["apps"]:
+        if app.get("hidden"):
+            continue
+        was = app["id"] in logged
+        session.set_app(app["id"], installed=was, status="idle", step="")
+
+    config = {
+        "manifest_hash": manifest_hash,
+        "start_menu_subfolder": start_menu_subfolder,
+        "create_desktop": create_desktop,
+    }
+    handler = _make_web_handler(session, manifest, base_install_dir, config)
+    port = find_free_port()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+    server.daemon_threads = True
+
+    url = (
+        f"{WEB_MODE_SITE}?web=1&port={port}"
+        f"&token={urllib.parse.quote(token)}"
+    )
+    print(f"[OK] Web mode controller listening on http://127.0.0.1:{port}")
+    print(f"     Opening {WEB_MODE_SITE}")
+    print("     Close the Install tab (or press Ctrl+C) to stop the server.")
+
+    if open_browser:
+        try:
+            os.startfile(url)  # type: ignore[attr-defined]  # Windows only
+        except AttributeError:
+            import webbrowser
+
+            webbrowser.open(url)
+
+    def watchdog() -> None:
+        # Stop as soon as the page asks (or goes quiet), but never in the
+        # middle of an install.
+        while not session.stopped.wait(0.5):
+            pass
+        while session.busy is not None:
+            time.sleep(0.5)
+        server.shutdown()
+
+    def idle_guard() -> None:
+        # Backstop in case the page is closed without a chance to send /close.
+        while not session.stopped.is_set():
+            time.sleep(3)
+            if session.idle_seconds() > 120 and session.busy is None:
+                session.stopped.set()
+
+    threading.Thread(target=watchdog, daemon=True).start()
+    threading.Thread(target=idle_guard, daemon=True).start()
+
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    print("[OK] Web mode stopped.")
+    return 0
+
+
 def find_executable_fallback(app_dir: Path, expected_name: str) -> Path | None:
     direct = (app_dir / expected_name).resolve()
     if direct.exists():
@@ -2667,6 +3049,7 @@ def run_parallel_batch_once(
     force_reinstall_map: dict[str, bool],
     is_auto_update: bool,
     pre_resolved_map: dict[str, tuple[str, str]],
+    sink_factory: Callable[[str], ProgressSink] | None = None,
 ) -> dict[str, AppInstallReport]:
     """Runs a single parallel pass over `apps_to_run` with a live MultiInstallBoard."""
     board = MultiInstallBoard(apps_to_run)
@@ -2679,7 +3062,11 @@ def run_parallel_batch_once(
             future_to_app = {}
             for app in apps_to_run:
                 aid = app["id"]
+                # The board still receives updates; an optional extra sink lets
+                # another front end (the web page) watch the same progress.
                 reporter = AppRowReporter(board, aid)
+                if sink_factory is not None:
+                    reporter.attach_observer(sink_factory(aid))
                 fut = executor.submit(
                     install_app_worker,
                     app=app,
@@ -2726,10 +3113,16 @@ def execute_install_batch_with_recovery(
     force_reinstall_map: dict[str, bool] | None = None,
     is_auto_update: bool = False,
     pre_resolved_map: dict[str, tuple[str, str]] | None = None,
+    non_interactive: bool = False,
+    sink_factory: Callable[[str], ProgressSink] | None = None,
 ) -> list[AppInstallReport]:
     """
     Runs `selected_apps` concurrently, then offers per-app selective retry/skip
     recovery if any installations failed.
+
+    With `non_interactive`, no retry prompt is shown and failed apps are
+    returned as FAILED, so a one-shot caller (e.g. `--install` or the web page) gets
+    the real outcome instead of a silent skip.
     """
     _CANCEL_EVENT.clear()
     force_map = dict(force_reinstall_map or {})
@@ -2747,6 +3140,7 @@ def execute_install_batch_with_recovery(
         force_reinstall_map=force_map,
         is_auto_update=is_auto_update,
         pre_resolved_map=resolved_map,
+        sink_factory=sink_factory,
     )
 
     while True:
@@ -2769,6 +3163,11 @@ def execute_install_batch_with_recovery(
         print("  S. Skip all remaining failed apps")
 
         if not can_prompt_user():
+            # No console to ask in. A one-shot --install run (non_interactive)
+            # must keep failures as FAILED so the caller can report them;
+            # otherwise they would be silently rewritten as SKIPPED.
+            if non_interactive:
+                break
             for rep in failed_reports:
                 final_reports[rep.app_id] = AppInstallReport(
                     app_id=rep.app_id,
@@ -2834,6 +3233,7 @@ def execute_install_batch_with_recovery(
             force_reinstall_map=force_map,
             is_auto_update=is_auto_update,
             pre_resolved_map=resolved_map,
+            sink_factory=sink_factory,
         )
         final_reports.update(retry_results)
 
@@ -3403,6 +3803,17 @@ def run_install_menu(
     prompt_startup_preference(base_install_dir)
 
 
+def _extract_flag_value(raw_args: list[str], flag: str) -> str | None:
+    """Returns the value after `flag`, or None if the flag is absent."""
+    for index, arg in enumerate(raw_args):
+        if arg.lower() == flag.lower() and index + 1 < len(raw_args):
+            return raw_args[index + 1]
+        prefix = flag.lower() + "="
+        if arg.lower().startswith(prefix):
+            return arg[len(prefix):]
+    return None
+
+
 def main() -> None:
     if os.name != "nt":
         print("This installer is designed for Windows.")
@@ -3429,6 +3840,31 @@ def main() -> None:
             register_portable_interpreter(base_install_dir, manifest, current_manifest_hash)
         except Exception:
             pass
+
+        if "--serve" in args or "--web-mode" in args:
+            sys.exit(
+                run_web_mode(
+                    manifest,
+                    current_manifest_hash,
+                    base_install_dir,
+                    start_menu_subfolder,
+                    create_desktop,
+                    open_browser="--no-browser" not in args,
+                )
+            )
+
+        install_arg = _extract_flag_value(raw_args, "--install")
+        if install_arg is not None:
+            sys.exit(
+                run_headless_install(
+                    install_arg,
+                    manifest,
+                    current_manifest_hash,
+                    base_install_dir,
+                    start_menu_subfolder,
+                    create_desktop,
+                )
+            )
 
         if "--enable-startup" in args:
             enable_startup_updater(base_install_dir)

@@ -23,7 +23,13 @@ python setup_apps.py --check-updates        # silent check (used by startup shor
 python setup_apps.py --apply-updates        # apply found updates
 python setup_apps.py --enable-startup       # enable silent startup update check
 python setup_apps.py --disable-startup
+python setup_apps.py --install vscodium     # install one app, no prompts
+python setup_apps.py --serve                # Web mode (local control server)
+python setup_apps.py --serve --no-browser   # same, without opening a browser
 ```
+
+`--install` installs the named app with no menu, then exits. Apps already in
+`install_log.json` are skipped rather than reinstalled.
 
 ## One-click launcher
 
@@ -37,6 +43,44 @@ python setup_apps.py --disable-startup
    it if present, and
 4. otherwise downloads the official **embeddable Python** zip into
    `%USERPROFILE%\Documents\Apps\python` and runs the script with it.
+
+### Web mode
+
+Web mode lets the app list on the site drive installs directly, with live
+progress, and stops when the browser tab closes. It is a **session, not a
+service**: nothing starts on login and no protocol is registered.
+
+The launcher offers it, or run it directly with `--serve`. It:
+
+1. asks the OS for a free loopback port and binds `127.0.0.1` only,
+2. generates a random token and opens
+   `https://install.potatogamer.uk/apps?web=1&port=<port>&token=<token>`,
+3. answers a small JSON API for that page, then exits.
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /ping` | Liveness check, no token needed. |
+| `GET /state` | Snapshot: which apps are installed and their live step. |
+| `POST /install` | `{"id": "vscodium"}`. Starts one install in a worker thread. |
+| `GET /close?token=` | Stops the server (the page fires this from its `pagehide` handler). |
+
+`/close` is a `GET` on purpose. The page requests it with an `Image()` load as it
+unloads, which is the one request browsers reliably send during `pagehide`.
+`sendBeacon` was tried first but triggers a CORS preflight, and its POST never
+arrives.
+
+**Security.** Only loopback is bound, all calls except `/ping` need the session
+token (`X-Session` header), and responses carry an `Access-Control-Allow-Origin`
+only for `install.potatogamer.uk` (plus `localhost` for local site development).
+`file://` pages get a `null` origin and are refused. One install runs at a time.
+
+**Lifecycle.** `/close` (or the 120 second idle backstop) stops the server, but
+only after any in-flight install finishes, so a slow download is not cut off.
+The page hides the Install buttons entirely unless the `web=1` params are present,
+so a normal visitor never sees a button that cannot work.
+
+Progress shown on the page comes from the same `AppRowReporter` that drives the
+terminal board, so both views show identical step text.
 
 The launcher's `UI_APPS_DIR` must match the manifest's `install_dir`, and its
 `UI_PY_EMBED_VER` should match the version in the manifest's `python` entry. Keep

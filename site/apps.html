@@ -105,6 +105,33 @@
     .status.confirmed { color: #6fd08c; border-color: #6fd08c; }
     .status.untested { color: #e3b341; border-color: #e3b341; }
   }
+  .install {
+    margin-left: auto;
+    padding: 3px 12px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--accent);
+    font: 600 14px/1.4 inherit;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .install:hover:not(:disabled), .install:focus-visible { background: var(--accent); color: var(--bg); outline: none; }
+  .install:disabled { cursor: default; opacity: .85; }
+  .install.busy { border-color: var(--muted); color: var(--muted); }
+  .install.done { border-color: #1a7f37; color: #1a7f37; opacity: 1; }
+  .install.failed { border-color: #b42318; color: #b42318; }
+  @media (prefers-color-scheme: dark) {
+    .install.done { border-color: #6fd08c; color: #6fd08c; }
+    .install.failed { border-color: #f97066; color: #f97066; }
+  }
+  .webnote { font-size: 15px; color: var(--muted); margin: 0 0 12px; }
+  .webnote.error { color: #b42318; }
+  @media (prefers-color-scheme: dark) { .webnote.error { color: #f97066; } }
+  @media (max-width: 480px) {
+    .install { margin-left: 0; }
+  }
   .tags { margin-top: 6px; font-size: 14px; color: var(--muted); }
   .tags span + span::before { content: ", "; }
   .warn {
@@ -172,6 +199,102 @@
 
   let apps = [];
 
+  // Web mode: the launcher starts a short-lived local controller and opens
+  // this page with ?web=1&port=..&token=.. . Only then can anything be
+  // installed from here, because outside Web mode no server is running.
+  const params = new URLSearchParams(location.search);
+  const web = params.get("web") === "1" && params.has("port") && params.has("token");
+  const apiBase = web ? "http://127.0.0.1:" + encodeURIComponent(params.get("port")) : "";
+  const token = params.get("token") || "";
+  let remote = {};   // app id -> { status, step, installed }
+
+  function stateFor(app) {
+    const r = remote[app.id];
+    if (!web) return { label: "", cls: "", disabled: true, text: "Install" };
+    if (!r || r.status === "idle") {
+      return r && r.installed
+        ? { label: "", cls: "done", disabled: true, text: "Installed" }
+        : { label: "", cls: "", disabled: false, text: "Install" };
+    }
+    if (r.status === "queued") return { label: "", cls: "busy", disabled: true, text: "Waiting" };
+    if (r.status === "running") return { label: r.step || "Installing", cls: "busy", disabled: true, text: "Installing" };
+    if (r.status === "installed") return { label: "", cls: "done", disabled: true, text: "Installed" };
+    if (r.status === "skipped") return { label: "", cls: "done", disabled: true, text: "Installed" };
+    if (r.status === "failed") return { label: r.step || "Failed", cls: "failed", disabled: false, text: "Retry" };
+    return { label: "", cls: "", disabled: false, text: "Install" };
+  }
+
+  async function callApi(path, method, body) {
+    const res = await fetch(apiBase + path, {
+      method: method || "GET",
+      headers: Object.assign(
+        { "X-Session": token },
+        body ? { "Content-Type": "application/json" } : {}
+      ),
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  async function installApp(id) {
+    try {
+      await callApi("/install", "POST", { id });
+      await refreshRemote();
+    } catch (err) {
+      note("Could not start the install: " + err.message, true);
+    }
+  }
+
+  async function refreshRemote() {
+    try {
+      const data = await callApi("/state");
+      remote = {};
+      for (const row of data.catalog || []) remote[row.id] = row;
+      updateInstallButtons();
+      updateNote(data);
+    } catch (err) {
+      note("Lost contact with the installer. It may have closed.", true);
+      clearInterval(poller);
+    }
+  }
+
+  function updateInstallButtons() {
+    for (const btn of document.querySelectorAll(".install[data-app-id]")) {
+      const s = stateFor({ id: btn.dataset.appId });
+      btn.textContent = s.text;
+      btn.disabled = s.disabled;
+      btn.className = "install" + (s.cls ? " " + s.cls : "");
+      const app = apps.find(a => a.id === btn.dataset.appId);
+      btn.title = s.label ? s.label : (app ? "Install " + app.name : "");
+    }
+  }
+
+  function note(text, isError) {
+    let el = document.getElementById("webnote");
+    if (!el) {
+      el = document.createElement("p");
+      el.id = "webnote";
+      el.className = "webnote";
+      searchEl.parentNode.insertBefore(el, searchEl.nextSibling);
+    }
+    el.textContent = text;
+    el.classList.toggle("error", !!isError);
+  }
+
+  function updateNote(data) {
+    const running = (data.apps || []).find(a => a.status === "running");
+    if (running) {
+      const app = apps.find(a => a.id === running.id);
+      note("Installing " + (app ? app.name : running.id) + ": " + (running.step || "starting"));
+    } else {
+      note("Connected to Universal-Installer. Pick anything below to install it.");
+    }
+  }
+
+  let poller = null;
+
   function render() {
     const q = searchEl.value.trim().toLowerCase();
     const shown = q
@@ -205,6 +328,20 @@
       badge.className = "status " + (confirmed ? "confirmed" : "untested");
       badge.textContent = confirmed ? "Confirmed" : "Untested";
       title.appendChild(badge);
+
+      // In Web mode (?web=1&port=..&token=..) this POSTs to the local
+      // controller that the launcher started. Outside Web mode there is no
+      // server, so the button is not shown at all.
+      if (web) {
+        const install = document.createElement("button");
+        install.type = "button";
+        install.className = "install";
+        install.dataset.appId = app.id;
+        install.setAttribute("aria-label", "Install " + app.name);
+        install.addEventListener("click", () => installApp(app.id));
+        title.appendChild(install);
+      }
+
       h.appendChild(title);
 
       if (app.info) {
@@ -284,6 +421,7 @@
         .sort((a, b) => a.name.localeCompare(b.name));
       searchEl.addEventListener("input", render);
       render();
+      if (web) startWebMode();
     })
     .catch(() => {
       countEl.textContent = "";
@@ -292,6 +430,20 @@
         '<a href="https://github.com/ThePotatoGamer0/Universal-Installer/blob/main/apps.json">' +
         'View it on GitHub</a> instead.</p>';
     });
+
+  function startWebMode() {
+    refreshRemote();
+    poller = setInterval(refreshRemote, 900);
+    // Ask the local controller to stop once this page is gone, so no server
+    // is left running. An image GET is the one request that reliably fires
+    // during pagehide across browsers and does not trigger a CORS preflight.
+    const close = () => {
+      const img = new Image();
+      img.src = apiBase + "/close?token=" + encodeURIComponent(token);
+    };
+    window.addEventListener("pagehide", close);
+    window.addEventListener("beforeunload", close);
+  }
 </script>
 </body>
 </html>

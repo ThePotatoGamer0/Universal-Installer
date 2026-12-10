@@ -112,13 +112,36 @@ echo   [i] Portable Python ready.
 :have_python
 echo.
 
-REM --- 5. Run the installer -------------------------------------------------
+REM --- 5. Offer Web mode (a one-off local control server) ---------------
+REM  Web mode opens the app list with working Install buttons. It starts a
+REM  small server on 127.0.0.1 for that tab only, and it stops when the tab
+REM  closes. Nothing starts on login and no protocol is registered.
+if /i "%~1"=="--web" goto :webmode
+echo.
+echo   [i] Open the app list with working Install buttons? (y/N)
+set "UI_WEB="
+set /p "UI_WEB=      This starts a local server for this session only. "
+if /i "%UI_WEB%"=="y" goto :webmode
+
+:run
+REM --- 6. Run the installer -------------------------------------------------
 echo   [i] Starting Universal-Installer...
 echo.
 pushd "%UI_APPS_DIR%"
 %UI_PY% "%UI_SCRIPT%" %*
 set "UI_EXIT=%ERRORLEVEL%"
 popd
+goto :after_run
+
+:webmode
+echo   [i] Starting Web mode...
+echo.
+pushd "%UI_APPS_DIR%"
+%UI_PY% "%UI_SCRIPT%" --serve
+set "UI_EXIT=%ERRORLEVEL%"
+popd
+
+:after_run
 
 echo.
 if not "%UI_EXIT%"=="0" (
