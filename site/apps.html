@@ -52,8 +52,44 @@
     border-top: 1px solid var(--line);
     padding: 16px 0;
   }
-  .app h2 { font-size: 18px; margin: 0 0 4px; }
+  .app h2 { font-size: 18px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .app h2 .title { display: inline-flex; align-items: center; gap: 8px; }
   .app p { margin: 0; max-width: 62ch; }
+  .info {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--muted);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    font: 700 12px/1 Georgia, serif;
+    cursor: help;
+  }
+  .info:hover, .info:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
+  .info .tip {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 8px);
+    z-index: 10;
+    width: min(320px, calc(100vw - 48px));
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    font-weight: 400;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12);
+    display: none;
+  }
+  .info:hover .tip, .info:focus .tip, .info:focus-visible .tip, .info[aria-expanded="true"] .tip {
+    display: block;
+  }
   .status {
     display: inline-block;
     margin-left: 8px;
@@ -159,13 +195,49 @@
       el.className = "app";
 
       const h = document.createElement("h2");
-      h.textContent = app.name;
+
+      const title = document.createElement("span");
+      title.className = "title";
+      title.textContent = app.name;
 
       const confirmed = app.tested === "Confirmed";
       const badge = document.createElement("span");
       badge.className = "status " + (confirmed ? "confirmed" : "untested");
       badge.textContent = confirmed ? "Confirmed" : "Untested";
-      h.appendChild(badge);
+      title.appendChild(badge);
+      h.appendChild(title);
+
+      if (app.info) {
+        const info = document.createElement("button");
+        info.type = "button";
+        info.className = "info";
+        info.textContent = "i";
+        info.setAttribute("aria-label", "More about " + app.name);
+        info.setAttribute("aria-expanded", "false");
+        const tip = document.createElement("span");
+        tip.className = "tip";
+        tip.setAttribute("role", "tooltip");
+        tip.textContent = app.info;
+        info.appendChild(tip);
+        // Keep the tooltip inside the viewport: anchor it left by default, but
+        // shift it if it would overflow the right edge (common on phones).
+        const clampTip = () => {
+          tip.style.left = "0px";
+          const rect = tip.getBoundingClientRect();
+          const margin = 12;
+          const overflow = rect.right - (window.innerWidth - margin);
+          if (overflow > 0) tip.style.left = (-overflow) + "px";
+        };
+        info.addEventListener("mouseenter", clampTip);
+        info.addEventListener("focus", clampTip);
+        // Tap support for touch devices: toggle the tooltip open.
+        info.addEventListener("click", () => {
+          const open = info.getAttribute("aria-expanded") === "true";
+          info.setAttribute("aria-expanded", String(!open));
+          if (!open) clampTip();
+        });
+        h.appendChild(info);
+      }
       el.appendChild(h);
 
       if (app.description) {

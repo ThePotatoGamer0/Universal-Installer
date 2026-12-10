@@ -52,7 +52,8 @@
     {
       "id": "atlauncher",
       "name": "ATLauncher",
-      "description": "A Minecraft launcher for modpacks. It is a Java app rather than a stand-alone exe, and it is often less likely to be flagged by antivirus because of that.",
+      "description": "A Minecraft launcher for modpacks.",
+      "info": "Runs as a Java app instead of a stand-alone exe, which often makes antivirus less likely to flag it. It needs Java installed on your PC.",
       "tags": [
         "Games",
         "Java"
@@ -119,7 +120,8 @@
     {
       "id": "steam",
       "name": "Steam",
-      "description": "The Steam games store and client. Installs without admin and updates itself.",
+      "description": "The Steam games store and client.",
+      "info": "Installs a small bootstrap that updates itself from then on.",
       "warning": "Games that use anti-cheat, or launchers that need admin rights, will not install. Signing in, browsing your library and installing other games works normally.",
       "tags": [
         "Games"
@@ -206,6 +208,7 @@
       "id": "prismlauncher",
       "name": "Prism Launcher",
       "description": "An open source Minecraft launcher with support for modpacks and multiple accounts.",
+      "info": "Ships its own native binaries and has a built-in updater. It keeps your instances and settings inside its own folder.",
       "tags": [
         "Games"
       ],
