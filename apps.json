@@ -52,7 +52,7 @@
     {
       "id": "atlauncher",
       "name": "ATLauncher",
-      "description": "A Minecraft launcher for modpacks. Runs as a Java app and uses the Java already installed on your PC, instead of bundled binaries.",
+      "description": "A Minecraft launcher for modpacks. It is a Java app rather than a stand-alone exe, and it is often less likely to be flagged by antivirus because of that.",
       "tags": [
         "Games",
         "Java"
