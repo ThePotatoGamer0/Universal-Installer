@@ -53,7 +53,8 @@
       "id": "atlauncher",
       "name": "ATLauncher",
       "description": "A Minecraft launcher for modpacks.",
-      "info": "Runs as a Java app instead of a stand-alone exe, which often makes antivirus less likely to flag it. It needs Java installed on your PC.",
+      "info": "Runs as a Java app on the Java already installed on your PC. It keeps your settings and instances in its own folder.",
+      "warning": "Needs Java installed to run.",
       "tags": [
         "Games",
         "Java"
@@ -208,7 +209,7 @@
       "id": "prismlauncher",
       "name": "Prism Launcher",
       "description": "An open source Minecraft launcher with support for modpacks and multiple accounts.",
-      "info": "Ships its own native binaries and has a built-in updater. It keeps your instances and settings inside its own folder.",
+      "info": "Runs without needing Java installed. It manages Java for you and updates itself. It keeps your settings and instances in its own folder.",
       "tags": [
         "Games"
       ],
