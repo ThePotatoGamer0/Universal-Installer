@@ -137,6 +137,7 @@ Top-level keys: `install_dir`, `start_menu_subfolder`, `create_desktop_shortcuts
 | `hidden` | Keep the app out of the manual install picker (still recognized as installed, and listed for uninstall). |
 | `description`, `tags` | Cosmetic only; ignored by the installer. Used by the website's app list (`site/apps.html`). |
 | `tested` | `"Confirmed"` (tested and working) or `"Untested"` (present but not verified). Cosmetic; shown as a badge on the website's app list. Missing values are shown as Untested. |
+| `warning` | Optional caveat shown with a warning triangle on the website's app list (e.g. features that need admin rights). Cosmetic; ignored by the installer. |
 
 ### Notes on self-updating apps
 
