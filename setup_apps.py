@@ -1134,10 +1134,15 @@ def validate_manifest(manifest: Any) -> dict:
 
         has_url = bool(app.get("url"))
         has_repo = bool(app.get("github_repo"))
+        has_listing = bool(app.get("listing_url"))
         regex_pattern = app.get("asset_regex") or app.get("asset_match")
-        if not has_url and not (has_repo and regex_pattern):
+        if not has_url and not has_listing and not (has_repo and regex_pattern):
             raise ManifestValidationError(
-                f"App '{app_id}' must define either 'url' or both 'github_repo' and 'asset_regex'."
+                f"App '{app_id}' must define 'url', 'listing_url', or both 'github_repo' and 'asset_regex'."
+            )
+        if has_listing and not regex_pattern:
+            raise ManifestValidationError(
+                f"App '{app_id}' uses 'listing_url' and must also define 'asset_regex'."
             )
 
         for regex_key in ("asset_regex", "asset_match", "asset_exclude_regex"):
@@ -1331,10 +1336,96 @@ def resolve_github_asset(
             raise RuntimeError(f"Web resolver failed ({web_exc}); API fallback failed ({api_exc})") from api_exc
 
 
+def _parse_hrefs(html: str) -> list[str]:
+    """Extracts href values from an Apache-style directory listing."""
+    return [m.group(1) for m in re.finditer(r'href="([^"]+)"', html)]
+
+
+def _version_key(name: str) -> tuple[int, ...]:
+    """Sort key for dotted version strings; non-numeric parts sort last."""
+    parts = re.findall(r"\d+", name)
+    return tuple(int(p) for p in parts) if parts else (0,)
+
+
+def resolve_listing_asset(
+    listing_url: str,
+    regex_pattern: str,
+    exclude_pattern: str | None = None,
+    versioned_dirs: bool = False,
+) -> tuple[str, str]:
+    """
+    Resolve the newest file in a plain HTTP directory listing.
+
+    When `versioned_dirs` is true, `listing_url` is treated as a parent that
+    contains one sub-directory per version (e.g. KDE's
+    https://download.kde.org/stable/krita/ -> 6.0.5/). The highest version
+    directory is chosen, then `regex_pattern` is matched against the files
+    inside it. Otherwise the files are matched directly in `listing_url`.
+
+    Returns (download_url, filename).
+    """
+    compiled_re = re.compile(regex_pattern)
+    compiled_ex = re.compile(exclude_pattern) if exclude_pattern else None
+
+    base = listing_url.rstrip("/") + "/"
+
+    def pick(names: list[str]) -> str | None:
+        matches = [
+            n for n in names
+            if compiled_re.search(n) and not (compiled_ex and compiled_ex.search(n))
+        ]
+        if not matches:
+            return None
+        # Prefer the highest version among matches (e.g. 5.3.1 over 5.3.0).
+        return max(matches, key=_version_key)
+
+    final_base = base
+    if versioned_dirs:
+        _, html = fetch_text(base)
+        dirs = []
+        for href in _parse_hrefs(html):
+            if href.endswith("/") and not href.startswith(("/", "?", "//")) and not href.startswith("http"):
+                name = href.rstrip("/")
+                if name and name != "..":
+                    dirs.append(name)
+        if not dirs:
+            raise RuntimeError(f"No version directories found at {base}")
+        newest = max(dirs, key=_version_key)
+        final_base = f"{base}{newest}/"
+
+    final_url, html = fetch_text(final_base)
+    filenames = []
+    for href in _parse_hrefs(html):
+        if href.startswith(("/", "?", "//", "http")):
+            continue
+        name = href.split("?")[0]
+        if name and not name.endswith("/") and name != "..":
+            filenames.append(name)
+
+    match = pick(filenames)
+    if not match:
+        raise RuntimeError(f"No file matching '{regex_pattern}' at {final_url}")
+
+    url_base = final_url if final_url.endswith("/") else final_url.rsplit("/", 1)[0] + "/"
+    return url_base + match, match
+
+
 def resolve_download_url(app: dict) -> tuple[str, str]:
     if app.get("url"):
         filename = app.get("download_filename") or f"{app['id']}_download"
         return app["url"], filename
+
+    listing_url = app.get("listing_url")
+    if listing_url:
+        regex_pattern = app.get("asset_regex") or app.get("asset_match")
+        if not regex_pattern:
+            raise ValueError(f"App '{app['id']}' with 'listing_url' needs 'asset_regex'.")
+        return resolve_listing_asset(
+            listing_url,
+            regex_pattern,
+            app.get("asset_exclude_regex"),
+            bool(app.get("listing_versioned_dirs", False)),
+        )
 
     repo = app.get("github_repo")
     regex_pattern = app.get("asset_regex") or app.get("asset_match")
@@ -1342,7 +1433,9 @@ def resolve_download_url(app: dict) -> tuple[str, str]:
     include_prereleases = bool(app.get("include_prereleases", False))
 
     if not repo or not regex_pattern:
-        raise ValueError(f"App '{app['id']}' must define 'url' or 'github_repo' + 'asset_regex'.")
+        raise ValueError(
+            f"App '{app['id']}' must define 'url', 'listing_url' or 'github_repo' + 'asset_regex'."
+        )
 
     return resolve_github_asset(repo, regex_pattern, exclude_pattern, include_prereleases)
 

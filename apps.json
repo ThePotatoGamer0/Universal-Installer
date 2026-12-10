@@ -371,6 +371,64 @@
       "context_menus": []
     },
     {
+      "id": "krita",
+      "name": "Krita",
+      "description": "A painting and illustration program.",
+      "info": "Looks for the newest version on KDE's download server each time it installs.",
+      "tags": [
+        "Art"
+      ],
+      "tested": "Untested",
+      "listing_url": "https://download.kde.org/stable/krita/",
+      "listing_versioned_dirs": true,
+      "asset_regex": "(?i)^krita-x64-[\\d.]+\\.zip$",
+      "asset_exclude_regex": "(?i)(dbg|setup|sig)",
+      "archive_type": "zip",
+      "strip_root_folder": true,
+      "preserve_dirs": [],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Krita",
+          "target": "bin/krita.exe",
+          "icon": "bin/krita.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "blender",
+      "name": "Blender",
+      "description": "A program for 3D modelling, animation and rendering.",
+      "info": "Looks for the newest version on Blender's download server each time it installs.",
+      "tags": [
+        "Art"
+      ],
+      "tested": "Untested",
+      "listing_url": "https://download.blender.org/release/",
+      "listing_versioned_dirs": true,
+      "asset_regex": "(?i)^blender-[\\d.]+-windows-x64\\.zip$",
+      "asset_exclude_regex": "(?i)(sha|asc)",
+      "archive_type": "zip",
+      "strip_root_folder": true,
+      "preserve_dirs": [
+        "config"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Blender",
+          "target": "blender.exe",
+          "icon": "blender.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
       "id": "python",
       "name": "Python (portable)",
       "hidden": true,

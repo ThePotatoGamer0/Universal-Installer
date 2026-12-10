@@ -121,6 +121,7 @@ Top-level keys: `install_dir`, `start_menu_subfolder`, `create_desktop_shortcuts
 |-------|-------|
 | `id`, `name` | Required. `id` is `[a-zA-Z0-9._-]+` and unique. |
 | `github_repo` + `asset_regex` | Resolve a release asset. Optional `asset_exclude_regex`, `include_prereleases`. |
+| `listing_url` + `asset_regex` | Resolve the newest matching file from a plain HTTP directory listing. Optional `asset_exclude_regex`, and `listing_versioned_dirs: true` to first descend into the highest version sub-folder (e.g. KDE's `stable/krita/<ver>/` or Blender's `release/Blender<ver>/`). The highest version among matches wins. |
 | `url` | Direct download. Optional `download_filename`. |
 | `archive_type` | `zip` (default), `7z`, or `file`. |
 | `target_filename` | Required for `archive_type: file`. |
