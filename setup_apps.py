@@ -1144,6 +1144,17 @@ def validate_manifest(manifest: Any) -> dict:
             raise ManifestValidationError(
                 f"App '{app_id}' uses 'listing_url' and must also define 'asset_regex'."
             )
+        if app.get("version_json_path") and not app.get("version_url"):
+            raise ManifestValidationError(
+                f"App '{app_id}' sets 'version_json_path' without 'version_url'."
+            )
+        if app.get("version_url"):
+            template = str(app.get("url") or app.get("listing_url") or "")
+            if "{version}" not in template:
+                raise ManifestValidationError(
+                    f"App '{app_id}' sets 'version_url' but neither 'url' nor 'listing_url' "
+                    f"contains a '{{version}}' placeholder."
+                )
 
         for regex_key in ("asset_regex", "asset_match", "asset_exclude_regex"):
             pat = app.get(regex_key)
@@ -1410,12 +1421,74 @@ def resolve_listing_asset(
     return url_base + match, match
 
 
+def resolve_version_pointer(app: dict) -> str | None:
+    """
+    Reads a small plain-text file that names the current version/revision and
+    returns it, so it can be substituted into a URL via `{version}`. Used for
+    hosts whose download path embeds a revision but whose directory listing is
+    disabled (e.g. Chromium's LAST_CHANGE file on the snapshot bucket).
+    """
+    version_url = app.get("version_url")
+    if not version_url:
+        return None
+    _, text = fetch_text(version_url)
+    json_path = app.get("version_json_path")
+    if json_path:
+        try:
+            node: Any = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                f"Version pointer at {version_url} is not valid JSON for '{app['id']}': {exc}"
+            ) from exc
+        for part in str(json_path).split("."):
+            # "@key" selects the first array element whose "key" is truthy,
+            # e.g. "@lts.version" picks the newest LTS entry from a JSON list.
+            if part.startswith("@"):
+                if not isinstance(node, list):
+                    raise RuntimeError(
+                        f"Version pointer at {version_url}: '@{part[1:]}' needs a list at '{json_path}'."
+                    )
+                pick = next(
+                    (item for item in node if isinstance(item, dict) and item.get(part[1:])),
+                    None,
+                )
+                if pick is None:
+                    raise RuntimeError(
+                        f"Version pointer at {version_url} has no entry where '{part[1:]}' is set."
+                    )
+                node = pick
+                continue
+            if not isinstance(node, dict) or part not in node:
+                raise RuntimeError(
+                    f"Version pointer at {version_url} is missing path '{json_path}' for '{app['id']}'."
+                )
+            node = node[part]
+        value = str(node).strip()
+    else:
+        value = text.strip().splitlines()[0].strip() if text.strip() else ""
+    if not value:
+        raise RuntimeError(f"Version pointer at {version_url} was empty for '{app['id']}'.")
+    if not re.fullmatch(r"[\w.+-]+", value):
+        raise RuntimeError(
+            f"Version pointer at {version_url} resolved to '{value}', which does not look "
+            f"like a version. Check 'version_json_path' for '{app['id']}'."
+        )
+    return value
+
+
 def resolve_download_url(app: dict) -> tuple[str, str]:
+    version = resolve_version_pointer(app)
+
     if app.get("url"):
+        url = app["url"]
+        if version is not None:
+            url = url.replace("{version}", version)
         filename = app.get("download_filename") or f"{app['id']}_download"
-        return app["url"], filename
+        return url, filename
 
     listing_url = app.get("listing_url")
+    if listing_url and version is not None:
+        listing_url = listing_url.replace("{version}", version)
     if listing_url:
         regex_pattern = app.get("asset_regex") or app.get("asset_match")
         if not regex_pattern:

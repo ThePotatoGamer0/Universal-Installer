@@ -122,7 +122,9 @@ Top-level keys: `install_dir`, `start_menu_subfolder`, `create_desktop_shortcuts
 | `id`, `name` | Required. `id` is `[a-zA-Z0-9._-]+` and unique. |
 | `github_repo` + `asset_regex` | Resolve a release asset. Optional `asset_exclude_regex`, `include_prereleases`. |
 | `listing_url` + `asset_regex` | Resolve the newest matching file from a plain HTTP directory listing. Optional `asset_exclude_regex`, and `listing_versioned_dirs: true` to first descend into the highest version sub-folder (e.g. KDE's `stable/krita/<ver>/` or Blender's `release/Blender<ver>/`). The highest version among matches wins. |
-| `url` | Direct download. Optional `download_filename`. |
+| `url` | Direct download. Optional `download_filename`. May contain a `{version}` placeholder (see `version_url`). |
+| `version_url` | URL of a small file that names the current version/revision. Its trimmed first line replaces `{version}` in `url` or `listing_url`. Use when the download path embeds a revision but the host disables directory listing (e.g. Chromium's `LAST_CHANGE`). |
+| `version_json_path` | Optional. Treats the `version_url` response as JSON and reads a dotted path instead of the first line. A segment starting with `@` selects the first array element where that key is truthy: `channels.Stable.version` (Chromium via Chrome for Testing), `@lts.version` (Node.js LTS list). |
 | `archive_type` | `zip` (default), `7z`, or `file`. |
 | `target_filename` | Required for `archive_type: file`. |
 | `strip_root_folder` | Unwrap a single top-level folder. |

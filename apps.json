@@ -317,6 +317,39 @@
       ]
     },
     {
+      "id": "nodejs",
+      "name": "Node.js",
+      "description": "A JavaScript runtime used for building and running web tools.",
+      "info": "This is the current LTS release. The installer replaces it when a newer LTS is out; anything you install with npm is kept in the npm folder.",
+      "tags": [
+        "Developer"
+      ],
+      "tested": "Untested",
+      "version_url": "https://nodejs.org/dist/index.json",
+      "url": "https://nodejs.org/dist/{version}/node-{version}-win-x64.zip",
+      "download_filename": "node-win-x64.zip",
+      "archive_type": "zip",
+      "strip_root_folder": true,
+      "preserve_dirs": [
+        "npm"
+      ],
+      "bin_dirs": [
+        "."
+      ],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Node.js command prompt",
+          "target": "node.exe",
+          "via_cmd": true,
+          "icon": "node.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": [],
+      "version_json_path": "@lts.version"
+    },
+    {
       "id": "obs",
       "name": "OBS Studio",
       "description": "Software for recording your screen and streaming.",
@@ -365,6 +398,33 @@
           "name": "Audacity",
           "target": "bin/Audacity4.exe",
           "icon": "bin/Audacity4.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "vlc",
+      "name": "VLC",
+      "description": "A media player for audio and video.",
+      "info": "Looks for the newest version on VideoLAN's download server each time it installs.",
+      "tags": [
+        "Media"
+      ],
+      "tested": "Untested",
+      "listing_url": "https://download.videolan.org/pub/videolan/vlc/last/win64/",
+      "asset_regex": "(?i)^vlc-[\\d.]+-win64\\.7z$",
+      "asset_exclude_regex": "(?i)(debugsym|md5|sha1|sha256|asc)",
+      "archive_type": "7z",
+      "strip_root_folder": true,
+      "preserve_dirs": [],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "VLC",
+          "target": "vlc.exe",
+          "icon": "vlc.exe",
           "args": ""
         }
       ],
@@ -456,6 +516,196 @@
           "name": "Vivaldi",
           "target": "vivaldi.exe",
           "icon": "vivaldi.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "firefox",
+      "name": "Firefox",
+      "description": "A web browser.",
+      "info": "The portable build updates itself. Your profile stays in its folder.",
+      "tags": [
+        "Browser"
+      ],
+      "tested": "Untested",
+      "url": "https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=en-US",
+      "download_filename": "firefox-setup.exe",
+      "archive_type": "7z",
+      "extract_include": [
+        "core/*"
+      ],
+      "strip_root_folder": true,
+      "install_once": true,
+      "preserve_dirs": [
+        "profile",
+        "distribution"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Firefox",
+          "target": "firefox.exe",
+          "icon": "firefox.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "thunderbird",
+      "name": "Thunderbird",
+      "description": "An email client.",
+      "info": "The portable build updates itself. Your profile stays in its folder.",
+      "tags": [
+        "Email"
+      ],
+      "tested": "Untested",
+      "url": "https://download.mozilla.org/?product=thunderbird-latest-ssl&os=win64&lang=en-US",
+      "download_filename": "thunderbird-setup.exe",
+      "archive_type": "7z",
+      "extract_include": [
+        "core/*"
+      ],
+      "strip_root_folder": true,
+      "install_once": true,
+      "preserve_dirs": [
+        "profile",
+        "distribution"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Thunderbird",
+          "target": "thunderbird.exe",
+          "icon": "thunderbird.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "floorp",
+      "name": "Floorp",
+      "description": "A web browser based on Firefox.",
+      "info": "Updates itself. Your profile stays in its folder.",
+      "tags": [
+        "Browser"
+      ],
+      "tested": "Untested",
+      "github_repo": "Floorp-Projects/Floorp",
+      "asset_regex": "(?i)^floorp-windows-x86_64\\.installer\\.exe$",
+      "archive_type": "7z",
+      "extract_include": [
+        "core/*"
+      ],
+      "strip_root_folder": true,
+      "install_once": true,
+      "preserve_dirs": [
+        "profile",
+        "distribution"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Floorp",
+          "target": "floorp.exe",
+          "icon": "floorp.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "brave",
+      "name": "Brave",
+      "description": "A web browser.",
+      "info": "This build has no updater of its own, so the installer replaces it when a new version is available. Your profile is kept.",
+      "tags": [
+        "Browser"
+      ],
+      "tested": "Untested",
+      "url": "https://brave-browser-downloads.s3.brave.com/latest/brave_installer-x64.exe",
+      "download_filename": "brave-setup.exe",
+      "archive_type": "7z",
+      "extract_include": [
+        "Chrome-bin/*"
+      ],
+      "nested_archive": "chrome.7z",
+      "strip_root_folder": true,
+      "preserve_dirs": [
+        "User Data"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Brave",
+          "target": "brave.exe",
+          "icon": "brave.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "opera",
+      "name": "Opera",
+      "description": "A web browser.",
+      "info": "This build updates itself. Your profile stays in its folder.",
+      "tags": [
+        "Browser"
+      ],
+      "tested": "Untested",
+      "url": "https://download.opera.com/download/get/?partner=www&opsys=Windows&nothanks=yes&country=us",
+      "download_filename": "opera-setup.exe",
+      "archive_type": "7z",
+      "strip_root_folder": false,
+      "install_once": true,
+      "preserve_dirs": [
+        "User Data"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Opera",
+          "target": "opera.exe",
+          "icon": "opera.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
+      "id": "chromium",
+      "name": "Chromium",
+      "description": "An open-source web browser.",
+      "info": "The stable build of Chromium, with no updater, so the installer replaces it when a new stable version is out. Your profile is kept.",
+      "tags": [
+        "Browser"
+      ],
+      "tested": "Untested",
+      "version_url": "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json",
+      "version_json_path": "channels.Stable.version",
+      "url": "https://storage.googleapis.com/chrome-for-testing-public/{version}/win64/chrome-win64.zip",
+      "download_filename": "chromium-win64.zip",
+      "archive_type": "zip",
+      "strip_root_folder": true,
+      "preserve_dirs": [
+        "User Data"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Chromium",
+          "target": "chrome.exe",
+          "icon": "chrome.exe",
           "args": ""
         }
       ],
