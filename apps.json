@@ -202,6 +202,43 @@
       "context_menus": []
     },
     {
+      "id": "prismlauncher",
+      "name": "Prism Launcher",
+      "description": "An open source Minecraft launcher with support for modpacks and multiple accounts.",
+      "tags": [
+        "Games"
+      ],
+      "tested": "Untested",
+      "github_repo": "PrismLauncher/PrismLauncher",
+      "asset_regex": "(?i)^PrismLauncher-Windows-MSVC-Portable-.*\\.zip$",
+      "asset_exclude_regex": "(?i)(arm64|mingw)",
+      "archive_type": "zip",
+      "strip_root_folder": false,
+      "install_once": true,
+      "preserve_dirs": [
+        "instances",
+        "accounts.json",
+        "prismlauncher.cfg",
+        "java",
+        "icons",
+        "logs",
+        "mods",
+        "resourcepacks",
+        "shaderpacks"
+      ],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [
+        {
+          "name": "Prism Launcher",
+          "target": "prismlauncher.exe",
+          "icon": "prismlauncher.exe",
+          "args": ""
+        }
+      ],
+      "context_menus": []
+    },
+    {
       "id": "python",
       "name": "Python (portable)",
       "hidden": true,
