@@ -6,7 +6,7 @@
     {
       "id": "vscodium",
       "name": "VSCodium",
-      "description": "A free build of VS Code without Microsoft branding or telemetry.",
+      "description": "A code editor built from VS Code, without Microsoft branding or telemetry.",
       "tags": [
         "Editor",
         "Developer"
@@ -92,7 +92,7 @@
     {
       "id": "portablegit",
       "name": "PortableGit",
-      "description": "Git for Windows, including Git Bash and common command line tools.",
+      "description": "Command line Git for Windows, including Git Bash.",
       "tags": [
         "Developer",
         "Tools"
@@ -155,7 +155,7 @@
     {
       "id": "mixtapes",
       "name": "Mixtapes",
-      "description": "A YouTube Music client written in Rust.",
+      "description": "A desktop client for YouTube Music.",
       "tags": [
         "Media"
       ],
@@ -181,7 +181,7 @@
     {
       "id": "vesktop",
       "name": "Vesktop",
-      "description": "A third party Discord client with extra features.",
+      "description": "A Discord client with extra features over the official app.",
       "tags": [
         "Chat",
         "Social"
@@ -208,7 +208,7 @@
     {
       "id": "prismlauncher",
       "name": "Prism Launcher",
-      "description": "An open source Minecraft launcher with support for modpacks and multiple accounts.",
+      "description": "An open source Minecraft launcher for modpacks and multiple accounts.",
       "info": "Runs without needing Java installed. It manages Java for you and updates itself.",
       "tags": [
         "Games"
@@ -273,7 +273,7 @@
     {
       "id": "notepadpp",
       "name": "Notepad++",
-      "description": "A text and code editor for Windows.",
+      "description": "A text and code editor.",
       "info": "The portable build updates itself. Your settings are stored in its folder.",
       "tags": [
         "Editor",
@@ -319,7 +319,7 @@
     {
       "id": "nodejs",
       "name": "Node.js",
-      "description": "A JavaScript runtime used for building and running web tools.",
+      "description": "A JavaScript runtime for building and running web tools.",
       "info": "This is the current LTS release. The installer replaces it when a newer LTS is out; anything you install with npm is kept in the npm folder.",
       "tags": [
         "Developer"
@@ -406,7 +406,7 @@
     {
       "id": "vlc",
       "name": "VLC",
-      "description": "A media player for audio and video.",
+      "description": "A media player that handles most audio and video formats without extra codecs.",
       "info": "Looks for the newest version on VideoLAN's download server each time it installs.",
       "tags": [
         "Media"
@@ -491,8 +491,8 @@
     {
       "id": "vivaldi",
       "name": "Vivaldi",
-      "description": "A web browser.",
-      "info": "Runs as a standalone install inside its own folder rather than using Program Files. It updates itself.",
+      "description": "A web browser based on Chromium, with more built-in tools than most.",
+      "info": "It updates itself.",
       "tags": [
         "Browser"
       ],
@@ -524,8 +524,8 @@
     {
       "id": "firefox",
       "name": "Firefox",
-      "description": "A web browser.",
-      "info": "The portable build updates itself. Your profile stays in its folder.",
+      "description": "A web browser. The only one on this list not based on Chromium.",
+      "info": "It updates itself.",
       "tags": [
         "Browser"
       ],
@@ -558,7 +558,7 @@
       "id": "thunderbird",
       "name": "Thunderbird",
       "description": "An email client.",
-      "info": "The portable build updates itself. Your profile stays in its folder.",
+      "info": "It updates itself.",
       "tags": [
         "Email"
       ],
@@ -590,8 +590,8 @@
     {
       "id": "floorp",
       "name": "Floorp",
-      "description": "A web browser based on Firefox.",
-      "info": "Updates itself. Your profile stays in its folder.",
+      "description": "A web browser based on Firefox, with more built-in tools than Firefox.",
+      "info": "It updates itself.",
       "tags": [
         "Browser"
       ],
@@ -623,8 +623,8 @@
     {
       "id": "brave",
       "name": "Brave",
-      "description": "A web browser.",
-      "info": "This build has no updater of its own, so the installer replaces it when a new version is available. Your profile is kept.",
+      "description": "A web browser based on Chromium, with built-in ad and tracker blocking.",
+      "info": "This build has no updater of its own, so the installer replaces it when a new version is available.",
       "tags": [
         "Browser"
       ],
@@ -655,8 +655,8 @@
     {
       "id": "opera",
       "name": "Opera",
-      "description": "A web browser.",
-      "info": "This build updates itself. Your profile stays in its folder.",
+      "description": "A web browser based on Chromium, with sidebars and built-in tools.",
+      "info": "It updates itself.",
       "tags": [
         "Browser"
       ],
@@ -684,8 +684,8 @@
     {
       "id": "chromium",
       "name": "Chromium",
-      "description": "An open-source web browser.",
-      "info": "The stable build of Chromium, with no updater, so the installer replaces it when a new stable version is out. Your profile is kept.",
+      "description": "A web browser. The open source project most of the browsers on this list are built from.",
+      "info": "This stable build has no updater of its own, so the installer replaces it when a new stable version is out.",
       "tags": [
         "Browser"
       ],
