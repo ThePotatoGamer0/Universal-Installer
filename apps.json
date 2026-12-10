@@ -274,7 +274,7 @@
       "id": "notepadpp",
       "name": "Notepad++",
       "description": "A text and code editor.",
-      "info": "The portable build updates itself. Your settings are stored in its folder.",
+      "info": "It updates itself.",
       "tags": [
         "Editor",
         "Developer"
@@ -320,7 +320,7 @@
       "id": "nodejs",
       "name": "Node.js",
       "description": "A JavaScript runtime for building and running web tools.",
-      "info": "This is the current LTS release. The installer replaces it when a newer LTS is out; anything you install with npm is kept in the npm folder.",
+      "info": "Tracks the current LTS release. The installer replaces it when a newer LTS is out. Packages you install with npm are kept in the npm folder.",
       "tags": [
         "Developer"
       ],
@@ -407,7 +407,6 @@
       "id": "vlc",
       "name": "VLC",
       "description": "A media player that handles most audio and video formats without extra codecs.",
-      "info": "Looks for the newest version on VideoLAN's download server each time it installs.",
       "tags": [
         "Media"
       ],
@@ -434,7 +433,6 @@
       "id": "krita",
       "name": "Krita",
       "description": "A painting and illustration program.",
-      "info": "Looks for the newest version on KDE's download server each time it installs.",
       "tags": [
         "Art"
       ],
@@ -462,7 +460,6 @@
       "id": "blender",
       "name": "Blender",
       "description": "A program for 3D modelling, animation and rendering.",
-      "info": "Looks for the newest version on Blender's download server each time it installs.",
       "tags": [
         "Art"
       ],
@@ -492,7 +489,6 @@
       "id": "vivaldi",
       "name": "Vivaldi",
       "description": "A web browser based on Chromium, with more built-in tools than most.",
-      "info": "It updates itself.",
       "tags": [
         "Browser"
       ],
@@ -525,7 +521,6 @@
       "id": "firefox",
       "name": "Firefox",
       "description": "A web browser. The only one on this list not based on Chromium.",
-      "info": "It updates itself.",
       "tags": [
         "Browser"
       ],
@@ -558,7 +553,6 @@
       "id": "thunderbird",
       "name": "Thunderbird",
       "description": "An email client.",
-      "info": "It updates itself.",
       "tags": [
         "Email"
       ],
@@ -591,7 +585,6 @@
       "id": "floorp",
       "name": "Floorp",
       "description": "A web browser based on Firefox, with more built-in tools than Firefox.",
-      "info": "It updates itself.",
       "tags": [
         "Browser"
       ],
@@ -656,7 +649,6 @@
       "id": "opera",
       "name": "Opera",
       "description": "A web browser based on Chromium, with sidebars and built-in tools.",
-      "info": "It updates itself.",
       "tags": [
         "Browser"
       ],
