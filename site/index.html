@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Universal-Installer</title>
+<meta name="description" content="Install apps like Steam on Windows without admin rights. Download one file, double-click it, pick your apps." />
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #1a1a1a;
+    --muted: #5c5c5c;
+    --line: #d8d8d8;
+    --accent: #1f5fbf;
+    --maxw: 720px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181b;
+      --text: #e8e8e8;
+      --muted: #a0a4a8;
+      --line: #2e3236;
+      --accent: #7fb0ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 20px; }
+  main { padding: 56px 0 72px; }
+  a { color: var(--accent); }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 12px; }
+  h2 { font-size: 20px; margin: 40px 0 10px; }
+  p { margin: 0 0 14px; max-width: 62ch; }
+  .muted { color: var(--muted); }
+  .download {
+    display: inline-block;
+    margin: 8px 0 6px;
+    padding: 12px 20px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    .download { color: #16181b; }
+  }
+  .download:hover { opacity: .9; }
+  .browse {
+    display: inline-block;
+    margin: 8px 0 6px 10px;
+    padding: 12px 20px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .browse:hover { opacity: .8; }
+  .file { font-size: 15px; }
+  .file code { font-family: ui-monospace, Consolas, monospace; }
+  ol { padding-left: 22px; margin: 0 0 14px; }
+  ol li { margin-bottom: 8px; }
+  ul { padding-left: 22px; margin: 0 0 14px; }
+  ul li { margin-bottom: 6px; }
+  dl { margin: 0; }
+  dt { font-weight: 600; margin-top: 18px; }
+  dd { margin: 2px 0 0; color: var(--muted); max-width: 62ch; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
+  footer {
+    border-top: 1px solid var(--line);
+    margin-top: 56px;
+    padding-top: 18px;
+    font-size: 15px;
+    color: var(--muted);
+  }
+  footer a { margin-right: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<main>
+
+  <h1>Universal-Installer</h1>
+  <p>
+    Install apps like Steam on Windows without administrator rights. They go into
+    your own Documents folder and get Start menu shortcuts, so you can use them
+    like any other program.
+  </p>
+
+  <p>
+    <a class="download" id="download" href="#" download>Download</a>
+    <a class="browse" href="apps.html">See available apps</a><br>
+    <span class="file muted">Save <code>Install-Universal-Installer.bat</code>, then double-click it.</span>
+  </p>
+
+  <h2>What it does</h2>
+  <ul>
+    <li>Installs apps under your account, so no admin password is needed.</li>
+    <li>Adds Start menu shortcuts automatically.</li>
+    <li>Keeps apps updated when they can't update themselves.</li>
+    <li>Downloads anything missing, such as Python or 7-Zip.</li>
+  </ul>
+
+  <h2>How to use it</h2>
+  <ol>
+    <li>Download the file with the button above.</li>
+    <li>Double-click it.</li>
+    <li>Pick the apps you want from the list.</li>
+  </ol>
+  <p class="muted">
+    If you already use a terminal you can run <code>python setup_apps.py</code> instead.
+  </p>
+
+  <h2>Questions</h2>
+  <dl>
+    <dt>Will Windows warn me about the file?</dt>
+    <dd>
+      It might show an "unknown publisher" prompt because the file came from the
+      internet. Click More info, then Run anyway. The file is plain text, so you
+      can open it in Notepad and read it first.
+    </dd>
+
+    <dt>Where do the apps go?</dt>
+    <dd>
+      By default they go in <code>%USERPROFILE%\Documents\Apps</code>. You can copy
+      or delete that folder yourself.
+    </dd>
+
+    <dt>Do I need to install anything first?</dt>
+    <dd>
+      No. If Python is already installed it will be used. If not, the installer
+      sets up its own copy.
+    </dd>
+
+    <dt>How do updates work?</dt>
+    <dd>
+      Apps that update themselves, like Steam, are installed once and left alone.
+      Other apps can be updated with an optional check that runs when Windows starts.
+    </dd>
+  </dl>
+
+  <footer>
+    <a href="https://github.com/ThePotatoGamer0/Universal-Installer">Source code</a>
+    <a href="apps.html">App list</a>
+  </footer>
+
+</main>
+</div>
+
+<script>
+  // The download button points at the raw file on GitHub, so this page needs no backend.
+  document.getElementById("download").href =
+    "https://raw.githubusercontent.com/ThePotatoGamer0/Universal-Installer/main/Install-Universal-Installer.bat";
+</script>
+</body>
+</html>

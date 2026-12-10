@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Apps - Universal-Installer</title>
+<meta name="description" content="Apps you can install with Universal-Installer." />
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #1a1a1a;
+    --muted: #5c5c5c;
+    --line: #d8d8d8;
+    --accent: #1f5fbf;
+    --maxw: 720px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181b;
+      --text: #e8e8e8;
+      --muted: #a0a4a8;
+      --line: #2e3236;
+      --accent: #7fb0ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 20px; }
+  main { padding: 48px 0 72px; }
+  a { color: var(--accent); }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+  p { margin: 0 0 14px; max-width: 62ch; }
+  .muted { color: var(--muted); }
+  input[type="search"] {
+    width: 100%;
+    margin: 18px 0 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+  }
+  input[type="search"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #count { font-size: 15px; margin: 0 0 20px; }
+  .app {
+    border-top: 1px solid var(--line);
+    padding: 16px 0;
+  }
+  .app h2 { font-size: 18px; margin: 0 0 4px; }
+  .app p { margin: 0; max-width: 62ch; }
+  .status {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 3px;
+    font-size: 13px;
+    font-weight: 600;
+    vertical-align: middle;
+  }
+  .status.confirmed { color: #1a7f37; border: 1px solid #1a7f37; }
+  .status.untested { color: #9a6700; border: 1px solid #9a6700; }
+  @media (prefers-color-scheme: dark) {
+    .status.confirmed { color: #6fd08c; border-color: #6fd08c; }
+    .status.untested { color: #e3b341; border-color: #e3b341; }
+  }
+  .tags { margin-top: 6px; font-size: 14px; color: var(--muted); }
+  .tags span + span::before { content: ", "; }
+  .empty { padding: 24px 0; color: var(--muted); }
+  footer {
+    border-top: 1px solid var(--line);
+    margin-top: 56px;
+    padding-top: 18px;
+    font-size: 15px;
+    color: var(--muted);
+  }
+  footer a { margin-right: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<main>
+
+  <h1>Apps</h1>
+  <p class="muted">
+    Everything here installs without admin rights. Type below to filter the list.
+  </p>
+  <p class="muted" style="font-size:15px">
+    <strong>Confirmed</strong> means it has been tested and works.
+    <strong>Untested</strong> means it is available but not checked yet.
+  </p>
+
+  <label for="search" class="muted" style="font-size:15px">Search</label>
+  <input id="search" type="search" placeholder="App name or tag" autocomplete="off" />
+  <p id="count" class="muted"></p>
+
+  <div id="list" aria-live="polite"></div>
+
+  <footer>
+    <a href="./">Back to installer</a>
+    <a href="https://github.com/ThePotatoGamer0/Universal-Installer">Source code</a>
+  </footer>
+
+</main>
+</div>
+
+<script>
+  // Pull the same manifest the installer uses, so this page never needs editing.
+  const MANIFEST_URL =
+    "https://raw.githubusercontent.com/ThePotatoGamer0/Universal-Installer/main/apps.json";
+
+  const listEl = document.getElementById("list");
+  const countEl = document.getElementById("count");
+  const searchEl = document.getElementById("search");
+
+  let apps = [];
+
+  function render() {
+    const q = searchEl.value.trim().toLowerCase();
+    const shown = q
+      ? apps.filter(a =>
+          a.name.toLowerCase().includes(q) ||
+          (a.tags || []).some(t => t.toLowerCase().includes(q)))
+      : apps;
+
+    countEl.textContent = q
+      ? shown.length + " of " + apps.length + " apps"
+      : apps.length + " apps";
+
+    if (!shown.length) {
+      listEl.innerHTML = '<p class="empty">No app matches "' +
+        q.replace(/[<>&"]/g, "") + '".</p>';
+      return;
+    }
+
+    listEl.replaceChildren(...shown.map(app => {
+      const el = document.createElement("div");
+      el.className = "app";
+
+      const h = document.createElement("h2");
+      h.textContent = app.name;
+
+      const confirmed = app.tested === "Confirmed";
+      const badge = document.createElement("span");
+      badge.className = "status " + (confirmed ? "confirmed" : "untested");
+      badge.textContent = confirmed ? "Confirmed" : "Untested";
+      h.appendChild(badge);
+      el.appendChild(h);
+
+      if (app.description) {
+        const p = document.createElement("p");
+        p.textContent = app.description;
+        el.appendChild(p);
+      }
+
+      if (app.tags && app.tags.length) {
+        const tags = document.createElement("div");
+        tags.className = "tags";
+        for (const t of app.tags) {
+          const s = document.createElement("span");
+          s.textContent = t;
+          tags.appendChild(s);
+        }
+        el.appendChild(tags);
+      }
+      return el;
+    }));
+  }
+
+  fetch(MANIFEST_URL)
+    .then(r => {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    })
+    .then(data => {
+      apps = (data.apps || [])
+        .filter(a => !a.hidden)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      searchEl.addEventListener("input", render);
+      render();
+    })
+    .catch(() => {
+      countEl.textContent = "";
+      listEl.innerHTML =
+        '<p class="empty">Could not load the app list. ' +
+        '<a href="https://github.com/ThePotatoGamer0/Universal-Installer/blob/main/apps.json">' +
+        'View it on GitHub</a> instead.</p>';
+    });
+</script>
+</body>
+</html>

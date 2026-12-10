@@ -1,5 +1,6 @@
 import base64
 import ctypes
+import fnmatch
 import hashlib
 import html
 import json
@@ -214,15 +215,19 @@ def compute_json_sha256(data: Any) -> str:
 def format_aligned_row(left_text: str, badge: str, preferred_width: int = 72) -> str:
     """
     Formats a single console line with left-aligned text and a right-aligned 8-char badge,
-    strictly clamped below terminal width so lines never wrap.
+    clamped below terminal width so lines never wrap. The left text is guaranteed
+    to be no longer than the available target width, keeping the badge aligned.
     """
     term_cols = shutil.get_terminal_size((88, 24)).columns
     max_text_width = max(24, term_cols - len(badge) - 2)
-    target_width = min(preferred_width, max_text_width)
+    target_width = max(len(badge) + 4, min(preferred_width, max_text_width))
 
-    if len(left_text) >= target_width:
-        left_text = left_text[: max(4, target_width - 4)] + "... "
-    padding = " " * (target_width - len(left_text))
+    if len(left_text) > target_width:
+        if target_width >= 4:
+            left_text = left_text[: target_width - 4] + "... "
+        else:
+            left_text = left_text[:target_width]
+    padding = " " * max(0, target_width - len(left_text))
     return f"{left_text}{padding}{badge}"
 
 
@@ -587,7 +592,20 @@ def format_timestamp_local(iso_str: str | None) -> str:
 
 
 def _default_log_structure() -> dict:
-    return {"last_run": None, "manifest_hash": None, "startup_shortcut": None, "apps": {}}
+    return {
+        "last_run": None,
+        "manifest_hash": None,
+        "startup_shortcut": None,
+        # Anything that must live outside the Apps folder (Start menu, Desktop,
+        # Startup, registry) is recorded here so all data is accounted for.
+        "external_paths": {
+            "start_menu_dir": None,
+            "desktop_dir": None,
+            "startup_dir": None,
+            "registry_root": r"HKEY_CURRENT_USER",
+        },
+        "apps": {},
+    }
 
 
 def _load_install_log_unlocked(base_install_dir: Path) -> dict:
@@ -602,6 +620,12 @@ def _load_install_log_unlocked(base_install_dir: Path) -> dict:
         raw.setdefault("last_run", None)
         raw.setdefault("manifest_hash", None)
         raw.setdefault("startup_shortcut", None)
+        defaults = _default_log_structure()
+        if not isinstance(raw.get("external_paths"), dict):
+            raw["external_paths"] = dict(defaults["external_paths"])
+        else:
+            for key, val in defaults["external_paths"].items():
+                raw["external_paths"].setdefault(key, val)
         if not isinstance(raw.get("apps"), dict):
             raw["apps"] = {}
         return raw
@@ -655,6 +679,92 @@ def update_run_metadata(base_install_dir: Path, manifest_hash: str) -> None:
         log_data["last_run"] = datetime.now(timezone.utc).isoformat()
         log_data["manifest_hash"] = manifest_hash
         _save_install_log_unlocked(base_install_dir, log_data)
+
+
+def record_external_paths(
+    base_install_dir: Path,
+    start_menu_dir: Path | None = None,
+    desktop_dir: Path | None = None,
+    startup_dir: Path | None = None,
+) -> None:
+    """
+    Records the directories (outside the Apps folder) that the installer may
+    write to, so every piece of data the tool touches is accounted for in
+    install_log.json. Only non-None values are updated.
+    """
+    with _LOG_LOCK:
+        log_data = _load_install_log_unlocked(base_install_dir)
+        ext = log_data.setdefault("external_paths", {})
+        if start_menu_dir is not None:
+            ext["start_menu_dir"] = str(start_menu_dir)
+        if desktop_dir is not None:
+            ext["desktop_dir"] = str(desktop_dir)
+        if startup_dir is not None:
+            ext["startup_dir"] = str(startup_dir)
+        _save_install_log_unlocked(base_install_dir, log_data)
+
+
+def is_active_interpreter(app_dir: Path) -> bool:
+    """
+    True when `app_dir` is the folder the currently-running Python lives in
+    (i.e. the portable Python that is executing this script). Such an app
+    cannot be safely uninstalled or replaced mid-run.
+    """
+    try:
+        exe_parent = Path(sys.executable).resolve().parent
+    except Exception:
+        return False
+    try:
+        return exe_parent == Path(app_dir).resolve() and (exe_parent / "python.exe").exists()
+    except Exception:
+        return False
+
+
+def register_portable_interpreter(
+    base_install_dir: Path,
+    manifest: dict,
+    manifest_hash: str,
+) -> None:
+    """
+    When this script is running under a portable Python that the one-click
+    launcher unpacked into <Apps>\\python, record a normal install receipt for
+    it so the manifest's 'python' entry shows as [INSTALLED] and can be
+    uninstalled/updated like any other app.
+
+    Does nothing when running under a system Python outside the Apps folder,
+    or when a receipt already exists.
+    """
+    apps_by_id = {a.get("id"): a for a in manifest.get("apps", [])}
+    py_app = apps_by_id.get("python")
+    if not py_app:
+        return
+
+    try:
+        exe = Path(sys.executable).resolve()
+    except Exception:
+        return
+    py_dir = (base_install_dir / "python").resolve()
+
+    # Only self-register when the interpreter lives in <Apps>\python.
+    if py_dir not in exe.parents:
+        return
+
+    log_data = load_install_log(base_install_dir)
+    if "python" in log_data.get("apps", {}):
+        return
+
+    record_app_log(
+        base_install_dir,
+        manifest_hash,
+        "python",
+        py_app.get("name", "Python (portable)"),
+        compute_json_sha256(py_app),
+        exe.name,
+        py_dir,
+        [],
+        [],
+        [],
+    )
 
 
 def record_app_log(
@@ -745,8 +855,16 @@ def resolve_default_base_install_dir() -> Path:
     return Path(os.path.expanduser("~/Documents/Apps")).resolve()
 
 
+def get_appdata_dir() -> Path:
+    """Returns %APPDATA%, falling back to the standard user-profile location."""
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        return Path(appdata)
+    return Path(os.path.expanduser(r"~\AppData\Roaming"))
+
+
 def get_startup_shortcut_path() -> Path:
-    startup_dir = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+    startup_dir = get_appdata_dir() / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
     return (startup_dir / STARTUP_SHORTCUT_NAME).resolve()
 
 
@@ -799,6 +917,7 @@ def enable_startup_updater(base_install_dir: Path) -> bool:
 
         log_data = load_install_log(base_install_dir)
         log_data["startup_shortcut"] = str(lnk_path)
+        log_data.setdefault("external_paths", {})["startup_dir"] = str(lnk_path.parent)
         save_install_log(base_install_dir, log_data)
         step.set_detail(STARTUP_SHORTCUT_NAME)
 
@@ -1031,6 +1150,42 @@ def validate_manifest(manifest: Any) -> dict:
                         f"App '{app_id}' has invalid regex in '{regex_key}': {exc}"
                     ) from exc
 
+        # archive_type 'file' installs a single download, so it must know the
+        # filename to deploy it under.
+        if archive_type == "file" and not (app.get("target_filename") or app.get("target_exe")):
+            if not app.get("download_filename"):
+                raise ManifestValidationError(
+                    f"App '{app_id}' uses archive_type 'file' and needs a 'target_filename' "
+                    f"(or 'download_filename')."
+                )
+
+        # extract_include only applies to 7z extraction.
+        if app.get("extract_include") and archive_type != "7z":
+            raise ManifestValidationError(
+                f"App '{app_id}' sets 'extract_include' but archive_type is '{archive_type}' "
+                f"(only '7z' supports it)."
+            )
+
+        # Optional checksum(s): allow a single hex digest or a dict of
+        # {asset_suffix: sha256}. Validate shape but don't require it.
+        checksum = app.get("sha256")
+        if checksum is not None:
+            if isinstance(checksum, str):
+                if not re.fullmatch(r"[a-fA-F0-9]{64}", checksum):
+                    raise ManifestValidationError(
+                        f"App '{app_id}' has an invalid 'sha256' (expected 64 hex chars)."
+                    )
+            elif isinstance(checksum, dict):
+                for key, val in checksum.items():
+                    if not isinstance(val, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", val):
+                        raise ManifestValidationError(
+                            f"App '{app_id}' has an invalid 'sha256' digest for '{key}'."
+                        )
+            else:
+                raise ManifestValidationError(
+                    f"App '{app_id}' 'sha256' must be a hex string or an object."
+                )
+
     return manifest
 
 
@@ -1233,6 +1388,48 @@ def download_file(url: str, dest: Path, sink: ProgressSink | None = None) -> Non
                 pass
 
 
+def file_sha256(path: Path) -> str:
+    """Returns the SHA-256 hex digest of a file, streamed to keep memory flat."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def expected_sha256_for(app: dict, filename: str) -> str | None:
+    """
+    Resolves the expected SHA-256 for a downloaded asset from the manifest.
+
+    'sha256' may be a single hex string or an object mapping a filename
+    substring to a digest. Object keys are matched case-insensitively.
+    """
+    spec = app.get("sha256")
+    if not spec:
+        return None
+    if isinstance(spec, str):
+        return spec.lower()
+    if isinstance(spec, dict):
+        lowered = filename.lower()
+        for key, val in spec.items():
+            if str(key).lower() in lowered:
+                return str(val).lower()
+    return None
+
+
+def verify_download_checksum(app: dict, path: Path, filename: str) -> None:
+    """Raises if a manifest-provided checksum is present and does not match."""
+    expected = expected_sha256_for(app, filename)
+    if not expected:
+        return
+    actual = file_sha256(path)
+    if actual != expected:
+        raise RuntimeError(
+            f"Checksum mismatch for '{filename}': expected {expected[:16]}..., "
+            f"got {actual[:16]}... The download may be corrupt or tampered with."
+        )
+
+
 def png_bytes_to_ico_bytes(png_data: bytes) -> bytes:
     """
     Wraps a PNG byte payload in a valid Windows ICO container (supported natively
@@ -1348,14 +1545,19 @@ def find_or_bootstrap_7zip(
             bin_7zr = work_dir / name_7zr
             download_file(url_7zr, bin_7zr, reporter)
 
+            # The official extra bundle is "7z<version>-extra.7z". Match the
+            # versioned form explicitly so we can't accidentally pick a source
+            # archive (7zXXXX-src.7z) or another auxiliary archive.
             reporter.set_detail("fetching 7z-extra")
-            url_extra, name_extra = resolve_github_asset("ip7z/7zip", r"^7z.*-extra\.7z$")
+            url_extra, name_extra = resolve_github_asset(
+                "ip7z/7zip", r"^7z\d+([\w.]*)?-extra\.7z$"
+            )
             arc_extra = work_dir / name_extra
             download_file(url_extra, arc_extra, reporter)
 
             reporter.set_detail("unpacking 7za.exe")
             proc = subprocess.run(
-                [str(bin_7zr), "x", str(arc_extra), f"-o{tools_7z_dir}", "-y"],
+                [str(bin_7zr), "x", str(arc_extra), f"-o{tools_7z_dir}", "-y", "7za.exe"],
                 capture_output=True,
                 text=True,
             )
@@ -1390,20 +1592,88 @@ def extract_zip_to_staging(archive_path: Path, staging_dir: Path) -> None:
         zf.extractall(staging_dir)
 
 
+def _list_archive_entries(seven_zip: Path, archive_path: Path) -> list[str]:
+    """Returns every member path inside an archive (works for 7z and SFX .exe)."""
+    proc = subprocess.run(
+        [str(seven_zip), "l", "-ba", "-slt", str(archive_path)],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        raise RuntimeError(f"7-Zip could not list '{archive_path.name}': {detail}")
+    return [
+        line[len("Path = "):]
+        for line in proc.stdout.splitlines()
+        if line.startswith("Path = ")
+    ]
+
+
+def resolve_7z_includes(
+    seven_zip: Path,
+    archive_path: Path,
+    include_files: list[str],
+) -> list[str]:
+    """
+    Maps manifest 'extract_include' patterns to real archive member names.
+
+    Matching is case-insensitive and supports plain filenames plus glob
+    wildcards (`*`, `?`). 7-Zip's own filters are case-sensitive, so we
+    translate each allow-list match into the exact member name to extract.
+    """
+    entries = _list_archive_entries(seven_zip, archive_path)
+    resolved: list[str] = []
+    missing: list[str] = []
+    for pattern in include_files:
+        pat_lower = pattern.lower()
+        if any(ch in pattern for ch in "*?["):
+            hits = [e for e in entries if fnmatch.fnmatch(e.lower(), pat_lower)]
+        else:
+            hits = [e for e in entries if e.lower() == pat_lower or e.lower().endswith("/" + pat_lower)]
+        if not hits:
+            missing.append(pattern)
+        for hit in hits:
+            if hit not in resolved:
+                resolved.append(hit)
+    if missing:
+        raise RuntimeError(
+            f"No archive entries in '{archive_path.name}' matched extract_include "
+            f"{missing}. Available sample: {entries[:8]}"
+        )
+    return resolved
+
+
 def extract_7z_to_staging(
     archive_path: Path,
     staging_dir: Path,
     seven_zip: Path,
     include_files: list[str] | None = None,
 ) -> None:
+    """
+    Extracts a 7z (or self-extracting exe) archive into staging_dir.
+
+    Include filters are resolved case-insensitively against the archive's real
+    member names before extraction. 7-Zip filters are case-sensitive by default
+    and silently extract nothing when they don't match, which previously
+    surfaced later as a confusing "zero usable files" error.
+    """
     cmd = [str(seven_zip), "x", str(archive_path), f"-o{staging_dir}", "-y"]
     if include_files:
-        cmd.extend(include_files)
+        real_names = resolve_7z_includes(seven_zip, archive_path, include_files)
+        cmd.extend(real_names)
 
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip()
         raise RuntimeError(f"7-Zip extraction failed (exit {proc.returncode}): {detail}")
+
+    if include_files and not any(
+        p.name != "$PLUGINSDIR" for p in staging_dir.iterdir()
+    ):
+        raise RuntimeError(
+            f"7-Zip extracted nothing from '{archive_path.name}' for extract_include "
+            f"{include_files}. Check the manifest."
+        )
 
 
 def resolve_extracted_root(staging_dir: Path, strip_root: bool) -> Path:
@@ -1420,6 +1690,7 @@ def resolve_extracted_root(staging_dir: Path, strip_root: bool) -> Path:
 
 def copy_tree_contents(source_root: Path, target_dir: Path) -> None:
     target_dir.mkdir(parents=True, exist_ok=True)
+    copied = 0
     for item in source_root.iterdir():
         if item.name == "$PLUGINSDIR":
             continue
@@ -1429,6 +1700,11 @@ def copy_tree_contents(source_root: Path, target_dir: Path) -> None:
             shutil.copytree(item, dest_item, dirs_exist_ok=True)
         else:
             shutil.copy2(item, dest_item)
+        copied += 1
+    if copied == 0:
+        raise RuntimeError(
+            f"Refusing to deploy an empty tree from '{source_root}': no files were staged."
+        )
 
 
 def atomic_deploy_staged_tree(
@@ -1440,11 +1716,15 @@ def atomic_deploy_staged_tree(
 ) -> None:
     """
     Deploys a verified staging tree into `target_dir` atomically:
-      - In `in_place` mode: overlays files directly into `target_dir`.
+      - In `in_place` mode: overlays files directly into `target_dir`, leaving
+        any files the app manages itself untouched (e.g. a self-updating client).
       - In clean-replace mode: moves existing `target_dir` aside into a rollback
         backup first, copies the new tree, restores `preserve_dirs`, and only
         deletes the rollback backup once the new tree is completely in place.
         If any step fails, the previous `target_dir` is restored intact.
+
+    An empty staging tree is always rejected so a misconfigured `extract_include`
+    can never wipe or blank out an existing installation.
     """
     if in_place or not target_dir.exists():
         copy_tree_contents(source_root, target_dir)
@@ -1850,6 +2130,38 @@ def install_app_worker(
     non_fatal_warnings: list[str] = []
     current_step = "Initializing"
 
+    # Apps that manage their own updates (e.g. Steam) only need their bootstrap
+    # seeded once. If they are already installed and their manifest config has
+    # not changed, leave the app's own files untouched instead of overwriting
+    # them with a stale seed.
+    if (
+        app.get("install_once")
+        and not force_reinstall
+        and app_dir.exists()
+    ):
+        existing_entry = load_install_log(base_install_dir).get("apps", {}).get(app_id, {})
+        stored_hash = existing_entry.get("config_hash")
+        if stored_hash is None or stored_hash == app_config_hash:
+            reporter.finish_skipped("Already installed (self-updating)")
+            return AppInstallReport(
+                app_id=app_id,
+                app_name=app_name,
+                status=OutcomeStatus.SKIPPED,
+                detail="Already installed; app manages its own updates.",
+            )
+
+    # Never try to overwrite the Python interpreter that is currently running
+    # this script. The portable Python lives in <Apps>\python; replacing it
+    # while it's in use would fail on locked files, so treat it as installed.
+    if is_active_interpreter(app_dir):
+        reporter.finish_skipped("In use (running Python)")
+        return AppInstallReport(
+            app_id=app_id,
+            app_name=app_name,
+            status=OutcomeStatus.SKIPPED,
+            detail="This is the active portable Python; it cannot be replaced while in use.",
+        )
+
     def fail_report(step_name: str, exc_or_msg: Exception | str, next_step: str = "") -> AppInstallReport:
         msg = (
             f"{type(exc_or_msg).__name__}: {exc_or_msg}"
@@ -1914,6 +2226,11 @@ def install_app_worker(
             reporter.start_step(current_step)
             download_file(download_url, tmp_file, reporter)
 
+            current_step = "Verifying download"
+            reporter.start_step(current_step)
+            verify_download_checksum(app, tmp_file, filename)
+            reporter.set_detail("ok" if app.get("sha256") else "no checksum configured")
+
             target_name = app.get("target_filename") or app.get("target_exe") or filename
             current_step = "Extracting" if archive_type in ("zip", "7z") else "Installing file"
             reporter.start_step(current_step)
@@ -1963,10 +2280,20 @@ def install_app_worker(
         if shortcuts:
             current_step = "Creating shortcuts"
             reporter.start_step(current_step)
-            start_menu_root = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+            start_menu_root = get_appdata_dir() / "Microsoft" / "Windows" / "Start Menu" / "Programs"
             if start_menu_subfolder:
                 start_menu_root = start_menu_root / start_menu_subfolder
             desktop_dir = Path(os.path.expanduser("~")) / "Desktop"
+
+            # Record where shortcuts live so every out-of-Apps path is logged.
+            try:
+                record_external_paths(
+                    base_install_dir,
+                    start_menu_dir=start_menu_root,
+                    desktop_dir=desktop_dir if create_desktop else None,
+                )
+            except Exception:
+                pass
 
             for sc in shortcuts:
                 target_rel = sc.get("target") or sc.get("exe")
@@ -2294,8 +2621,17 @@ def uninstall_app(app_id: str, base_install_dir: Path) -> AppInstallReport:
     app_name = entry.get("name", app_id)
     print(f"\n=== Uninstalling {app_name} ===")
 
-    warnings = cleanup_app_artifacts_interactive(app_id, base_install_dir)
     app_dir = Path(entry["app_dir"]) if entry.get("app_dir") else (base_install_dir / app_id).resolve()
+    if is_active_interpreter(app_dir):
+        return AppInstallReport(
+            app_id=app_id,
+            app_name=app_name,
+            status=OutcomeStatus.SKIPPED,
+            detail="This is the Python interpreter running the installer and cannot remove itself.",
+            next_step="Close this window; delete the 'python' folder by hand only if you no longer need it.",
+        )
+
+    warnings = cleanup_app_artifacts_interactive(app_id, base_install_dir)
 
     if app_dir.exists():
         return AppInstallReport(
@@ -2356,6 +2692,18 @@ def detect_available_updates(
         stored_cfg_hash = entry.get("config_hash")
         config_changed = bool(stored_cfg_hash and stored_cfg_hash != current_cfg_hash)
 
+        # Self-updating apps that were seeded once should not be checked for a
+        # newer upstream asset, but a changed manifest config still re-seeds.
+        if app.get("install_once"):
+            if config_changed:
+                result.candidates.append({
+                    "app": app,
+                    "reason": "Manifest configuration changed (re-seed)",
+                    "force_reinstall": True,
+                    "pre_resolved": None,
+                })
+            continue
+
         if app.get("url") and not app.get("github_repo"):
             if config_changed:
                 result.candidates.append({
@@ -2402,40 +2750,28 @@ def run_interactive_updates_prompt(
     print("\n============================================================")
     print(f"  PORTABLE APPS UPDATE AVAILABLE ({len(candidates)} app(s))")
     print("============================================================")
-    for idx, item in enumerate(candidates, start=1):
-        app = item["app"]
-        print(f"  {idx}. {app['name']} ({app['id']}): {item['reason']}")
 
     if check_result.errors:
         print("\n  [!] Could not check some apps:")
         for app_name, err_text in check_result.errors:
             print(f"      - {app_name}: {err_text}")
 
-    print("\n  A. Update ALL")
-    print("  E. Skip / Exit")
-
-    choice = safe_input("\nSelect updates to apply (e.g. 1,2 | A | E): ", default="e").strip().lower()
-    if choice in ("e", "exit", ""):
+    items = [item["app"] for item in candidates]
+    status_by_id = {item["app"]["id"]: f"  [{item['reason']}]" for item in candidates}
+    selected_apps, state = interactive_select_items(
+        items,
+        title=f"{len(items)} update(s) available - select updates to apply",
+        all_label="Update ALL",
+        status_by_id=status_by_id,
+    )
+    if state == "empty":
         print("Updates skipped. Exiting.")
         time.sleep(1.0)
         return
 
-    if choice == "a":
-        selected = candidates
-    else:
-        indices = set()
-        for part in choice.split(","):
-            part = part.strip()
-            if part.isdigit() and 1 <= int(part) <= len(candidates):
-                indices.add(int(part) - 1)
-        selected = [candidates[i] for i in sorted(indices)]
+    selected_ids = {app["id"] for app in selected_apps}
+    selected = [item for item in candidates if item["app"]["id"] in selected_ids]
 
-    if not selected:
-        print("No valid selection made. Exiting.")
-        time.sleep(1.0)
-        return
-
-    selected_apps = [item["app"] for item in selected]
     force_map = {item["app"]["id"]: bool(item["force_reinstall"]) for item in selected}
     resolved_map = {
         item["app"]["id"]: item["pre_resolved"]
@@ -2536,44 +2872,220 @@ def run_uninstall_menu(base_install_dir: Path) -> None:
         print("\nNo logged installations found in install_log.json.")
         return
 
-    app_ids = list(installed.keys())
-    print("\nLogged Installed Apps:")
-    for idx, aid in enumerate(app_ids, start=1):
-        info = installed[aid]
+    items = [
+        {"id": aid, "name": info.get("name", aid)}
+        for aid, info in installed.items()
+    ]
+    status_by_id = {}
+    locked_ids: set[str] = set()
+    for aid, info in installed.items():
         ext_count = len(info.get("external_files", []))
         updated_str = format_timestamp_local(info.get("updated_at"))
-        print(f"  {idx}. {info.get('name', aid)} ({aid}) - installed {updated_str} [{ext_count} external file(s)]")
-    print("  A. Uninstall ALL")
-    print("  E. Exit")
+        app_dir = Path(info["app_dir"]) if info.get("app_dir") else (base_install_dir / aid).resolve()
+        if is_active_interpreter(app_dir):
+            status_by_id[aid] = "  [INTEGRAL - in use, cannot be removed here]"
+            locked_ids.add(aid)
+        else:
+            status_by_id[aid] = f"  [installed {updated_str}, {ext_count} external file(s)]"
 
-    choice = safe_input("\nSelect apps to uninstall (e.g. 1,2 | A | E): ", default="e").strip().lower()
-    if choice in ("e", "exit", ""):
+    selected_items, state = interactive_select_items(
+        items,
+        title=f"{len(items)} installed app(s) - select apps to uninstall",
+        all_label="Uninstall ALL",
+        status_by_id=status_by_id,
+        locked_ids=locked_ids,
+    )
+    if state == "empty":
         print("No apps uninstalled. Exiting.")
         return
 
-    if choice == "a":
-        selected_ids = app_ids
-    else:
-        indices = set()
-        for part in choice.split(","):
-            part = part.strip()
-            if part.isdigit() and 1 <= int(part) <= len(app_ids):
-                indices.add(int(part) - 1)
-        selected_ids = [app_ids[i] for i in sorted(indices)]
-
-    if not selected_ids:
-        print("No valid selection made. Exiting.")
-        return
-
     reports: list[AppInstallReport] = []
-    for aid in selected_ids:
-        reports.append(uninstall_app(aid, base_install_dir))
+    for item in selected_items:
+        reports.append(uninstall_app(item["id"], base_install_dir))
 
     remaining = load_install_log(base_install_dir).get("apps", {})
     if not remaining and is_startup_updater_enabled(base_install_dir):
         disable_startup_updater(base_install_dir)
 
     print_session_summary(reports)
+
+
+def _parse_selection_tokens(text: str, count: int) -> list[int]:
+    """
+    Parses a free-form selection string into zero-based indices.
+
+    Accepts comma/space separated numbers and ranges ("1", "1,3,5",
+    "2-6", "1-3,8"). Out-of-range and non-numeric tokens are ignored so a
+    typo in a long list never aborts the whole session.
+    """
+    picked: set[int] = set()
+    for token in re.split(r"[,\s]+", text.strip()):
+        if not token:
+            continue
+        range_match = re.fullmatch(r"(\d+)\s*-\s*(\d+)", token)
+        if range_match:
+            start, end = int(range_match.group(1)), int(range_match.group(2))
+            if start > end:
+                start, end = end, start
+            for n in range(start, end + 1):
+                if 1 <= n <= count:
+                    picked.add(n - 1)
+            continue
+        if token.isdigit() and 1 <= int(token) <= count:
+            picked.add(int(token) - 1)
+    return sorted(picked)
+
+
+def _match_query(item: dict, query: str) -> bool:
+    """Case-insensitive substring match across an item's name, id and tags."""
+    haystack = " ".join(
+        str(item.get(k) or "") for k in ("name", "id", "category", "description")
+    ).lower()
+    tags = item.get("tags") or []
+    if isinstance(tags, list):
+        haystack += " " + " ".join(str(t) for t in tags).lower()
+    return all(term in haystack for term in query.lower().split())
+
+
+def render_paged_list(
+    items: list[dict],
+    *,
+    page_size: int = 25,
+    page: int = 0,
+    selected_ids: set[str] | None = None,
+    status_by_id: dict[str, str] | None = None,
+    start_index: int = 1,
+) -> tuple[int, int]:
+    """
+    Prints a page of `items` and returns (page, page_count).
+
+    Shows each item's 1-based index (continuing across pages), its name, id,
+    optional status suffix, and a selected/checked marker.
+    """
+    selected_ids = selected_ids or set()
+    status_by_id = status_by_id or {}
+    total = len(items)
+    page_count = max(1, (total + page_size - 1) // page_size)
+    page = max(0, min(page, page_count - 1))
+    start = page * page_size
+    end = min(total, start + page_size)
+
+    for offset, item in enumerate(items[start:end]):
+        idx = start + offset + start_index
+        marker = "(*)" if item["id"] in selected_ids else "   "
+        status = status_by_id.get(item["id"], "")
+        print(f"  {idx:>4}. {marker} {item.get('name', item['id'])} ({item['id']}){status}")
+
+    if page_count > 1:
+        print(
+            f"\n  Showing {start + 1}-{end} of {total} "
+            f"(page {page + 1}/{page_count}). Use [N]ext / [P]rev to page."
+        )
+    return page, page_count
+
+
+def interactive_select_items(
+    items: list[dict],
+    *,
+    title: str,
+    all_label: str,
+    status_by_id: dict[str, str] | None = None,
+    page_size: int = 25,
+    allow_all: bool = True,
+    default: str = "e",
+    locked_ids: set[str] | None = None,
+) -> tuple[list[dict], str]:
+    """
+    Searchable, paged multi-select menu that scales to hundreds of entries.
+
+    Commands:
+      numbers/ranges  toggle selection       (e.g. 1,3,5-9)
+      /<text>         search by name/id/tag  ("/" alone clears the search)
+      n / p           next / previous page
+      c               clear current selection
+      a               select all (in current filter)
+      e (or Enter)    finish / exit
+
+    Returns (selected_items_in_manifest_order, "ok" | "empty").
+    The selection persists across searches, so users can filter, pick a few,
+    search again, pick more, and finish once.
+    """
+    selected_ids: set[str] = set()
+    ordered_ids = [item["id"] for item in items]
+    query = ""
+    page = 0
+    total = len(items)
+
+    while True:
+        filtered = [it for it in items if not query or _match_query(it, query)]
+        header = title
+        if query:
+            header += f"  [filter: '{query}' - {len(filtered)} match(es)]"
+        print(f"\n  {header}")
+        if not filtered:
+            print("  No apps match your search.")
+        else:
+            page, _ = render_paged_list(
+                filtered,
+                page_size=page_size,
+                page=page,
+                selected_ids=selected_ids,
+                status_by_id=status_by_id,
+            )
+
+        sel_count = len(selected_ids)
+        hints = ["1,3,5-9 = toggle", "/text = search"]
+        if len(filtered) > page_size:
+            hints += ["n = next", "p = prev"]
+        if sel_count:
+            hints.append("c = clear")
+        if allow_all:
+            hints.append(f"a = {all_label}")
+        hints.append("e = done")
+        print(f"\n  Selected: {sel_count}/{total}.  [{'] ['.join(hints)}]")
+
+        raw = safe_input("  > ", default=default).strip()
+        lowered = raw.lower()
+
+        if raw.startswith("/"):
+            query = raw[1:].strip()
+            page = 0
+            continue
+        if lowered in ("n", "next"):
+            page += 1
+            continue
+        if lowered in ("p", "prev", "previous"):
+            page -= 1
+            continue
+        if lowered == "c":
+            selected_ids.clear()
+            continue
+        if lowered in ("e", "exit", "done", ""):
+            chosen = [it for it in items if it["id"] in selected_ids]
+            return chosen, ("ok" if chosen else "empty")
+        if allow_all and lowered in ("a", "all"):
+            if query:
+                for it in filtered:
+                    if locked_ids and it["id"] in locked_ids:
+                        continue
+                    selected_ids.add(it["id"])
+            else:
+                selected_ids = {oid for oid in ordered_ids if not (locked_ids and oid in locked_ids)}
+            continue
+
+        indices = _parse_selection_tokens(raw, len(filtered))
+        if not indices:
+            print("  Unrecognised input. Enter numbers, a range, /search, n/p, c, a, or e.")
+            continue
+        for i in indices:
+            aid = filtered[i]["id"]
+            if locked_ids and aid in locked_ids:
+                print(f"  '{filtered[i].get('name', aid)}' is protected and cannot be selected here.")
+                continue
+            if aid in selected_ids:
+                selected_ids.discard(aid)
+            else:
+                selected_ids.add(aid)
 
 
 def run_install_menu(
@@ -2588,42 +3100,34 @@ def run_install_menu(
     mode_title = "Reinstall (Delete App Folder & Fresh Install)" if force_reinstall else "Install / Update"
     print(f"\nMode: {mode_title}")
     print(f"Install Target: {base_install_dir}")
-    print("Available Portable Apps:")
-    for idx, app in enumerate(apps, start=1):
+
+    # Apps marked "hidden" (e.g. the portable Python the launcher manages) are
+    # not offered for manual install, but are still recognized as installed and
+    # remain available for uninstall/update.
+    selectable_apps = [app for app in apps if not app.get("hidden", False)]
+
+    status_by_id: dict[str, str] = {}
+    for app in selectable_apps:
         aid = app["id"]
-        if aid in logged_apps:
-            stored_cfg_hash = logged_apps[aid].get("config_hash")
-            current_cfg_hash = compute_json_sha256(app)
-            if stored_cfg_hash and stored_cfg_hash != current_cfg_hash:
-                status = " [INSTALLED - CONFIG CHANGED]"
-            else:
-                status = " [INSTALLED]"
+        if aid not in logged_apps:
+            continue
+        stored_cfg_hash = logged_apps[aid].get("config_hash")
+        current_cfg_hash = compute_json_sha256(app)
+        if stored_cfg_hash and stored_cfg_hash != current_cfg_hash:
+            status_by_id[aid] = "  [INSTALLED - CONFIG CHANGED]"
         else:
-            status = ""
-        print(f"  {idx}. {app['name']} ({aid}){status}")
+            status_by_id[aid] = "  [INSTALLED]"
 
-    all_label = "Reinstall ALL" if force_reinstall else "Install / Update ALL"
-    print(f"  A. {all_label}")
-    print("  E. Exit")
+    verb = "reinstall" if force_reinstall else "install/update"
+    selected_apps, state = interactive_select_items(
+        selectable_apps,
+        title=f"{len(selectable_apps)} available app(s) - select apps to {verb}",
+        all_label="Reinstall ALL" if force_reinstall else "Install / Update ALL",
+        status_by_id=status_by_id,
+    )
 
-    prompt_verb = "reinstall" if force_reinstall else "install/update"
-    choice = safe_input(f"\nSelect apps to {prompt_verb} (e.g. 1,2,4 | A | E): ", default="e").strip().lower()
-    if choice in ("e", "exit", ""):
+    if state == "empty":
         print("No selection made. Exiting.")
-        return
-
-    if choice == "a":
-        selected_apps = apps
-    else:
-        indices = set()
-        for part in choice.split(","):
-            part = part.strip()
-            if part.isdigit() and 1 <= int(part) <= len(apps):
-                indices.add(int(part) - 1)
-        selected_apps = [apps[i] for i in sorted(indices)]
-
-    if not selected_apps:
-        print("No valid selection made. Exiting.")
         return
 
     force_map = {app["id"]: force_reinstall for app in selected_apps}
@@ -2667,6 +3171,13 @@ def main() -> None:
         start_menu_subfolder = str(manifest.get("start_menu_subfolder", "")).strip()
         create_desktop = bool(manifest.get("create_desktop_shortcuts", False))
         apps = manifest["apps"]
+
+        # If we're running on the launcher-provided portable Python, mark it as
+        # installed so the manifest's 'python' entry reflects reality.
+        try:
+            register_portable_interpreter(base_install_dir, manifest, current_manifest_hash)
+        except Exception:
+            pass
 
         if "--enable-startup" in args:
             enable_startup_updater(base_install_dir)

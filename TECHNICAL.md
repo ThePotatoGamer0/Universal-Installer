@@ -1,0 +1,170 @@
+# Universal-Installer — Technical Documentation
+
+This document is for people **adding apps to the manifest**, running the script
+from a terminal, or working on the code. For end-user instructions, see the
+[README](README.md).
+
+## Overview
+
+`setup_apps.py` is a generic executor: every install instruction lives in
+`apps.json`. Adding an app means adding a manifest entry — no code changes.
+It runs on Windows without admin rights and installs into the current user
+profile (default `~/Documents/Apps`), creating shortcuts, PATH entries, wrapper
+scripts and context menus the way a normal installer would.
+
+The script targets a **fresh Windows install**: it has no third-party Python
+dependencies and will bootstrap anything it needs (e.g. 7-Zip) automatically.
+
+## Command-line usage
+
+```
+python setup_apps.py                        # interactive menu
+python setup_apps.py --check-updates        # silent check (used by startup shortcut)
+python setup_apps.py --apply-updates        # apply found updates
+python setup_apps.py --enable-startup       # enable silent startup update check
+python setup_apps.py --disable-startup
+```
+
+## One-click launcher
+
+`Install-Universal-Installer.bat` is the end-user entry point. It:
+
+1. creates `%USERPROFILE%\Documents\Apps\.installer` (nothing is written to
+   `AppData`),
+2. downloads the latest `setup_apps.py` and `apps.json` from GitHub into that
+   folder (PowerShell with a `certutil`/`tar` fallback),
+3. looks for a **system Python** (`python`, then the `py -3` launcher) and uses
+   it if present, and
+4. otherwise downloads the official **embeddable Python** zip into
+   `%USERPROFILE%\Documents\Apps\python` and runs the script with it.
+
+The launcher's `UI_APPS_DIR` must match the manifest's `install_dir`, and its
+`UI_PY_EMBED_VER` should match the version in the manifest's `python` entry. Keep
+the raw GitHub URLs at the top of the `.bat` in sync with the branch. The
+launcher expects CRLF line endings.
+
+### The `python` manifest entry
+
+Portable Python is declared as a normal (but `hidden`) manifest app:
+
+```json
+{
+  "id": "python",
+  "name": "Python (portable)",
+  "hidden": true,
+  "url": "https://www.python.org/ftp/python/3.12.7/python-3.12.7-embed-amd64.zip",
+  "archive_type": "zip",
+  "strip_root_folder": false
+}
+```
+
+Because `app_dir` is `Apps\<id>`, this installs to `Apps\python` — the exact
+place the launcher unpacks it. When the script runs under that interpreter it
+**self-registers** a receipt (`register_portable_interpreter`), so the entry shows
+as `[INSTALLED]` and can be uninstalled/updated like any other app. `hidden: true`
+keeps it out of the manual install picker. While the interpreter is in use it is
+**protected**: it is never replaced or removed mid-run. The uninstall menu shows it
+as `[INTEGRAL - in use]` and refuses to select it, and `uninstall_app` / the install
+worker both hard-block it (`is_active_interpreter`). A Python installed under a
+*different* interpreter (i.e. when running on system Python) is treated normally.
+
+## Where data lives
+
+Everything the tool creates lives under the configured `install_dir`
+(default `%USERPROFILE%\Documents\Apps`):
+
+- `<id>/` — each installed app
+- `python/` — portable Python (only when no system Python is present)
+- `.installer/` — the launcher's downloaded script + manifest
+- `.updater/` — the startup-update bundle
+- `.tools/` — bootstrapped tools (e.g. 7-Zip)
+- `.tmp/` — staging/rollback scratch space
+- `install_log.json` — receipts
+
+The only things that **must** live outside `Apps` are **Start-menu shortcuts**,
+**desktop shortcuts** (only if `create_desktop_shortcuts` is set), the **Startup
+shortcut**, and **per-user registry** entries. Their locations are recorded in
+`install_log.json` under `external_paths`, and each app's own shortcuts/registry
+keys are listed in its receipt.
+
+## Landing page
+
+[`site/`](site/) contains a static `index.html` + `vercel.json` that links
+directly to the raw `.bat`, plus `apps.html`, an app list that fetches
+`apps.json` at runtime (so it needs no manual updates) and shows only the
+non-`hidden` apps with their `name`, `description` and `tags`. Deploy from
+`site/` with `vercel --prod`, or import the repo in the Vercel dashboard and set
+**Root Directory** to `site`.
+
+## Selecting apps (works with hundreds of apps)
+
+The install, update and uninstall menus use one searchable, paged selector:
+
+| Input | Action |
+|-------|--------|
+| `1,3,5-9` | Toggle the listed apps / ranges (persists across searches) |
+| `/steam` | Filter by name, id, category or tags; `/` alone clears the filter |
+| `n` / `p` | Next / previous page (for long lists) |
+| `c` | Clear current selection |
+| `a` | Select all (in the current filter) |
+| `e` (or Enter) | Finish with the current selection |
+
+Selections are kept as you search, so you can filter, pick a few, search again,
+pick more, then finish once.
+
+## Manifest schema
+
+Top-level keys: `install_dir`, `start_menu_subfolder`, `create_desktop_shortcuts`,
+`apps` (a non-empty list). Each app supports:
+
+| Field | Notes |
+|-------|-------|
+| `id`, `name` | Required. `id` is `[a-zA-Z0-9._-]+` and unique. |
+| `github_repo` + `asset_regex` | Resolve a release asset. Optional `asset_exclude_regex`, `include_prereleases`. |
+| `url` | Direct download. Optional `download_filename`. |
+| `archive_type` | `zip` (default), `7z`, or `file`. |
+| `target_filename` | Required for `archive_type: file`. |
+| `strip_root_folder` | Unwrap a single top-level folder. |
+| `extract_include` | **7z only.** Case-insensitive allow-list of paths/globs to extract. |
+| `preserve_dirs` | Folders kept across a clean reinstall (e.g. `data`). |
+| `in_place` | Overlay files instead of replacing the folder. |
+| `install_once` | Seed the app once; skip later runs if it is installed and unchanged (for self-updating apps like Steam). |
+| `sha256` | Optional checksum: a 64-hex string, or an object mapping a filename substring to a digest. |
+| `bin_dirs`, `wrappers` | Add to user PATH; generate `.cmd`/`.bat` wrappers. `{app_dir}` is substituted. |
+| `shortcuts`, `context_menus` | Start-menu/desktop shortcuts and Explorer context-menu entries (per-user, HKCU). |
+| `post_install_run` | `{target, args, wait}` run once after install. |
+| `auto_update` | Set `false` to exclude from update checks. |
+| `hidden` | Keep the app out of the manual install picker (still recognized as installed, and listed for uninstall). |
+| `description`, `tags` | Cosmetic only; ignored by the installer. Used by the website's app list (`site/apps.html`). |
+| `tested` | `"Confirmed"` (tested and working) or `"Untested"` (present but not verified). Cosmetic; shown as a badge on the website's app list. Missing values are shown as Untested. |
+
+### Notes on self-updating apps
+
+Apps that update themselves (e.g. Steam) should set `install_once: true`. The
+script extracts just the bootstrap once and then steps back, so it never
+overwrites files the app manages itself. A manifest config change will re-seed it.
+
+### Notes on 7z archives
+
+`extract_include` patterns are matched case-insensitively against the archive's
+real entries, and a pattern that matches nothing is a hard error (so a typo can
+never install an empty folder or wipe an existing install).
+
+## How installs are performed (internals)
+
+Each app installs in these steps, surfaced on the live multi-app board:
+
+1. Resolve the download URL (GitHub release asset or direct `url`).
+2. Ensure a 7-Zip extractor (bootstrap `7za.exe` if none is present).
+3. Download into `~/Documents/Apps/.tmp`, verify `Content-Length` and any `sha256`.
+4. Extract into staging and **atomically deploy** into `~/Documents/Apps/<id>`:
+   a rollback backup is kept until the new tree is fully in place, and
+   `preserve_dirs` are carried over. An empty staging tree is always rejected.
+5. Set up the icon, wrappers, user PATH, shortcuts and context menus.
+6. Optionally run `post_install_run` (skipped for background updates).
+7. Record a per-app receipt in `install_log.json` (used for clean uninstall and
+   update detection).
+
+Parallel installs are capped at `MAX_PARALLEL_INSTALLS` (default 4), with each
+thread driving its own row; contended resources (7-Zip, user PATH, the install
+log) show `[ WAIT ]` while another thread holds them.

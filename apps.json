@@ -6,6 +6,12 @@
     {
       "id": "vscodium",
       "name": "VSCodium",
+      "description": "A free build of VS Code without Microsoft branding or telemetry.",
+      "tags": [
+        "Editor",
+        "Developer"
+      ],
+      "tested": "Confirmed",
       "github_repo": "VSCodium/vscodium",
       "asset_regex": "^VSCodium-win32-x64-.*\\.zip$",
       "archive_type": "zip",
@@ -46,6 +52,11 @@
     {
       "id": "atlauncher",
       "name": "ATLauncher",
+      "description": "Minecraft launcher with modpack support.",
+      "tags": [
+        "Games"
+      ],
+      "tested": "Confirmed",
       "github_repo": "ATLauncher/ATLauncher",
       "asset_regex": "^ATLauncher-.*\\.jar$",
       "archive_type": "file",
@@ -78,6 +89,12 @@
     {
       "id": "portablegit",
       "name": "PortableGit",
+      "description": "Git for Windows, including Git Bash and common command line tools.",
+      "tags": [
+        "Developer",
+        "Tools"
+      ],
+      "tested": "Confirmed",
       "github_repo": "git-for-windows/git",
       "asset_regex": "^PortableGit-.*-64-bit\\.7z\\.exe$",
       "archive_type": "7z",
@@ -101,25 +118,30 @@
     {
       "id": "steam",
       "name": "Steam",
+      "description": "The Steam games store and client. Installs without admin and updates itself.",
+      "tags": [
+        "Games"
+      ],
+      "tested": "Confirmed",
       "url": "https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe",
       "download_filename": "SteamSetup.exe",
       "archive_type": "7z",
       "extract_include": [
-        "steam.exe"
+        "Steam.exe"
       ],
-      "in_place": true,
+      "install_once": true,
       "bin_dirs": [],
       "wrappers": [],
       "shortcuts": [
         {
           "name": "Steam",
-          "target": "steam.exe",
-          "icon": "steam.exe",
+          "target": "Steam.exe",
+          "icon": "Steam.exe",
           "args": ""
         }
       ],
       "post_install_run": {
-        "target": "steam.exe",
+        "target": "Steam.exe",
         "args": "",
         "wait": false
       },
@@ -128,6 +150,11 @@
     {
       "id": "mixtapes",
       "name": "Mixtapes",
+      "description": "A local music player.",
+      "tags": [
+        "Media"
+      ],
+      "tested": "Confirmed",
       "github_repo": "m-obeid/Mixtapes",
       "include_prereleases": true,
       "asset_regex": "^Mixtapes-.*-windows-portable\\.zip$",
@@ -149,6 +176,12 @@
     {
       "id": "vesktop",
       "name": "Vesktop",
+      "description": "A third party Discord client with extra features.",
+      "tags": [
+        "Chat",
+        "Social"
+      ],
+      "tested": "Confirmed",
       "github_repo": "Vencord/Vesktop",
       "asset_regex": "(?i)^Vesktop-.*-win\\.zip$",
       "asset_exclude_regex": "(?i)(arm64|ia32|blockmap|sha)",
@@ -166,6 +199,21 @@
         }
       ],
       "context_menus": []
+    },
+    {
+      "id": "python",
+      "name": "Python (portable)",
+      "hidden": true,
+      "url": "https://www.python.org/ftp/python/3.12.7/python-3.12.7-embed-amd64.zip",
+      "download_filename": "python-embed.zip",
+      "archive_type": "zip",
+      "strip_root_folder": false,
+      "preserve_dirs": [],
+      "bin_dirs": [],
+      "wrappers": [],
+      "shortcuts": [],
+      "context_menus": [],
+      "tested": "Confirmed"
     }
   ]
 }
