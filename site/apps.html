@@ -151,6 +151,20 @@
     .warn .icon { color: #e3b341; }
   }
   .empty { padding: 24px 0; color: var(--muted); }
+  .back { display: inline-block; margin-bottom: 20px; font-size: 15px; text-decoration: none; }
+  .back:hover { text-decoration: underline; }
+  #more { padding-top: 20px; }
+  .more {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+  .more:hover, .more:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
   footer {
     border-top: 1px solid var(--line);
     margin-top: 56px;
@@ -164,6 +178,8 @@
 <body>
 <div class="wrap">
 <main>
+
+  <a class="back" href="./">&larr; Back to installer</a>
 
   <h1>Apps</h1>
   <p class="muted">
@@ -179,6 +195,7 @@
   <p id="count" class="muted"></p>
 
   <div id="list" aria-live="polite"></div>
+  <div id="more"></div>
 
   <footer>
     <a href="./">Back to installer</a>
@@ -196,8 +213,12 @@
   const listEl = document.getElementById("list");
   const countEl = document.getElementById("count");
   const searchEl = document.getElementById("search");
+  const moreEl = document.getElementById("more");
 
   let apps = [];
+
+  const PAGE = 12;   // apps shown at first, and added per "Show more"
+  let limit = PAGE;
 
   // Web mode: the launcher starts a short-lived local controller and opens
   // this page with ?web=1&port=..&token=.. . Only then can anything be
@@ -303,9 +324,27 @@
           (a.tags || []).some(t => t.toLowerCase().includes(q)))
       : apps;
 
+    // Show a page at a time so the page stays short and the footer, and the
+    // link back to the installer, are not far down the page.
+    const visible = shown.slice(0, limit);
+
     countEl.textContent = q
       ? shown.length + " of " + apps.length + " apps"
       : apps.length + " apps";
+
+    moreEl.replaceChildren();
+    if (shown.length > visible.length) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "more";
+      btn.textContent = "Show " + Math.min(PAGE, shown.length - visible.length) +
+        " more (" + shown.length + " total)";
+      btn.addEventListener("click", () => {
+        limit += PAGE;
+        render();
+      });
+      moreEl.appendChild(btn);
+    }
 
     if (!shown.length) {
       listEl.innerHTML = '<p class="empty">No app matches "' +
@@ -313,7 +352,7 @@
       return;
     }
 
-    listEl.replaceChildren(...shown.map(app => {
+    listEl.replaceChildren(...visible.map(app => {
       const el = document.createElement("div");
       el.className = "app";
 
@@ -419,7 +458,10 @@
       apps = (data.apps || [])
         .filter(a => !a.hidden)
         .sort((a, b) => a.name.localeCompare(b.name));
-      searchEl.addEventListener("input", render);
+      searchEl.addEventListener("input", () => {
+        limit = PAGE;   // a new search starts from the first page again
+        render();
+      });
       render();
       if (web) startWebMode();
     })
