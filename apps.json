@@ -465,7 +465,7 @@
       "tags": [
         "Art"
       ],
-      "tested": "Untested",
+      "tested": "Confirmed",
       "listing_url": "https://download.blender.org/release/",
       "listing_versioned_dirs": true,
       "asset_regex": "(?i)^blender-[\\d.]+-windows-x64\\.zip$",
@@ -657,7 +657,7 @@
       "tags": [
         "Browser"
       ],
-      "tested": "Untested",
+      "tested": "Confirmed",
       "url": "https://download.opera.com/download/get/?partner=www&opsys=Windows&nothanks=yes&country=us",
       "download_filename": "opera-setup.exe",
       "archive_type": "7z",
@@ -686,7 +686,7 @@
       "tags": [
         "Browser"
       ],
-      "tested": "Untested",
+      "tested": "Confirmed",
       "version_url": "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json",
       "version_json_path": "channels.Stable.version",
       "url": "https://storage.googleapis.com/chrome-for-testing-public/{version}/win64/chrome-win64.zip",
