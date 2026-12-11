@@ -491,10 +491,11 @@
       "id": "vivaldi",
       "name": "Vivaldi",
       "description": "A web browser based on Chromium, with more built-in tools than most.",
+      "warning": "Crashes the install script when extracting",
       "tags": [
         "Browser"
       ],
-      "tested": "Untested",
+      "tested": "Broken",
       "url": "https://downloads.vivaldi.com/stable/Vivaldi.x64.exe",
       "download_filename": "Vivaldi.x64.exe",
       "archive_type": "7z",
@@ -620,10 +621,11 @@
       "name": "Brave",
       "description": "A web browser based on Chromium, with built-in ad and tracker blocking.",
       "info": "This build has no updater of its own, so the installer replaces it when a new version is available.",
+      "warning": "Blocked by Sophos",
       "tags": [
         "Browser"
       ],
-      "tested": "Untested",
+      "tested": "Confirmed",
       "url": "https://brave-browser-downloads.s3.brave.com/latest/brave_installer-x64.exe",
       "download_filename": "brave-setup.exe",
       "archive_type": "7z",
@@ -651,6 +653,7 @@
       "id": "opera",
       "name": "Opera",
       "description": "A web browser based on Chromium, with sidebars and built-in tools.",
+      "warning": "Blocked by Sophos",
       "tags": [
         "Browser"
       ],
