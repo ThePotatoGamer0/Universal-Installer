@@ -433,10 +433,11 @@
       "id": "krita",
       "name": "Krita",
       "description": "A painting and illustration program.",
+      "warning": "May not launch without a specfic display setting (QT_OPENGL='angle')",
       "tags": [
         "Art"
       ],
-      "tested": "Broken",
+      "tested": "Confirmed",
       "listing_url": "https://download.kde.org/stable/krita/",
       "listing_versioned_dirs": true,
       "asset_regex": "(?i)^krita-x64-[\\d.]+\\.zip$",
