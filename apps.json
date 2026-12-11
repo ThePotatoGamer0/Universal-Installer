@@ -156,6 +156,7 @@
       "id": "mixtapes",
       "name": "Mixtapes",
       "description": "A desktop client for YouTube Music.",
+      "warning": "Included Libraries flag Anti-Virus. Do not install on a work or school machine.",
       "tags": [
         "Media"
       ],
