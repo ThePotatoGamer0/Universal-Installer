@@ -213,7 +213,7 @@
       "tags": [
         "Games"
       ],
-      "tested": "Untested",
+      "tested": "Confirmed",
       "github_repo": "PrismLauncher/PrismLauncher",
       "asset_regex": "(?i)^PrismLauncher-Windows-MSVC-Portable-.*\\.zip$",
       "asset_exclude_regex": "(?i)(arm64|mingw)",
@@ -356,7 +356,7 @@
       "tags": [
         "Media"
       ],
-      "tested": "Untested",
+      "tested": "Confirmed",
       "github_repo": "obsproject/obs-studio",
       "asset_regex": "^OBS-Studio-[\\d.]+-Windows-x64\\.zip$",
       "asset_exclude_regex": "(?i)(arm64|pdb|installer)",
@@ -385,7 +385,7 @@
       "tags": [
         "Media"
       ],
-      "tested": "Untested",
+      "tested": "Confirmed",
       "github_repo": "audacity/audacity",
       "asset_regex": "(?i)^audacity-win-[\\d.]+-x86_64\\.7z$",
       "asset_exclude_regex": "(?i)(arm64|msi)",
@@ -410,7 +410,7 @@
       "tags": [
         "Media"
       ],
-      "tested": "Untested",
+      "tested": "Confirmed",
       "listing_url": "https://download.videolan.org/pub/videolan/vlc/last/win64/",
       "asset_regex": "(?i)^vlc-[\\d.]+-win64\\.7z$",
       "asset_exclude_regex": "(?i)(debugsym|md5|sha1|sha256|asc)",
@@ -436,7 +436,7 @@
       "tags": [
         "Art"
       ],
-      "tested": "Untested",
+      "tested": "Broken",
       "listing_url": "https://download.kde.org/stable/krita/",
       "listing_versioned_dirs": true,
       "asset_regex": "(?i)^krita-x64-[\\d.]+\\.zip$",
