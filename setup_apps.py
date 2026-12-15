@@ -157,11 +157,15 @@ def has_console_window() -> bool:
 
 
 def can_prompt_user() -> bool:
-    """Returns True only when both an attached console and an interactive stdin exist."""
-    if not has_console_window():
+    """Returns True when stdin/stdout are attached to an interactive terminal.
+
+    Avoids relying on GetConsoleWindow(), which can report no window under
+    newer terminal hosts (e.g. Windows Terminal/ConPTY) even though prompts work.
+    """
+    if sys.stdin is None or sys.stdout is None:
         return False
     try:
-        return bool(sys.stdin and sys.stdin.isatty())
+        return bool(sys.stdin.isatty())
     except Exception:
         return False
 
@@ -1413,7 +1417,7 @@ def resolve_listing_asset(
         # Prefer the highest version among matches (e.g. 5.3.1 over 5.3.0).
         return max(matches, key=_version_key)
 
-    final_base = base
+    candidate_bases = [base]
     if versioned_dirs:
         _, html = fetch_text(base)
         dirs = []
@@ -1424,24 +1428,34 @@ def resolve_listing_asset(
                     dirs.append(name)
         if not dirs:
             raise RuntimeError(f"No version directories found at {base}")
-        newest = max(dirs, key=_version_key)
-        final_base = f"{base}{newest}/"
+        # Walk newest-first and skip any directory that has no matching file,
+        # instead of assuming the highest-numbered directory is complete.
+        candidate_bases = [f"{base}{name}/" for name in sorted(dirs, key=_version_key, reverse=True)]
 
-    final_url, html = fetch_text(final_base)
-    filenames = []
-    for href in _parse_hrefs(html):
-        if href.startswith(("/", "?", "//", "http")):
+    last_url = candidate_bases[0]
+    for final_base in candidate_bases:
+        last_url = final_base
+        final_url, html = fetch_text(final_base)
+        filenames = []
+        for href in _parse_hrefs(html):
+            if href.startswith(("/", "?", "//", "http")):
+                continue
+            name = href.split("?")[0]
+            if name and not name.endswith("/") and name != "..":
+                filenames.append(name)
+
+        match = pick(filenames)
+        if not match:
             continue
-        name = href.split("?")[0]
-        if name and not name.endswith("/") and name != "..":
-            filenames.append(name)
 
-    match = pick(filenames)
-    if not match:
-        raise RuntimeError(f"No file matching '{regex_pattern}' at {final_url}")
+        url_base = final_url if final_url.endswith("/") else final_url.rsplit("/", 1)[0] + "/"
+        return url_base + match, match
 
-    url_base = final_url if final_url.endswith("/") else final_url.rsplit("/", 1)[0] + "/"
-    return url_base + match, match
+    if versioned_dirs:
+        raise RuntimeError(
+            f"No file matching '{regex_pattern}' in any version directory under {base}"
+        )
+    raise RuntimeError(f"No file matching '{regex_pattern}' at {last_url}")
 
 
 def resolve_version_pointer(app: dict) -> str | None:
@@ -1878,14 +1892,29 @@ def extract_7z_to_staging(
     surfaced later as a confusing "zero usable files" error.
     """
     cmd = [str(seven_zip), "x", str(archive_path), f"-o{staging_dir}", "-y"]
-    if include_files:
-        real_names = resolve_7z_includes(seven_zip, archive_path, include_files)
-        cmd.extend(real_names)
+    include_list_file: Path | None = None
+    try:
+        if include_files:
+            real_names = resolve_7z_includes(seven_zip, archive_path, include_files)
+            # Pass the resolved names through a listfile so archives with many
+            # matching entries (e.g. Vivaldi/Chromium) don't exceed Windows'
+            # command-line length limit.
+            include_list_file = archive_path.with_name(
+                f"{archive_path.name}.{uuid.uuid4().hex[:8]}.includes.txt"
+            )
+            include_list_file.write_text("\n".join(real_names) + "\n", encoding="utf-8")
+            cmd.append(f"-i@{include_list_file}")
 
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip()
-        raise RuntimeError(f"7-Zip extraction failed (exit {proc.returncode}): {detail}")
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()
+            raise RuntimeError(f"7-Zip extraction failed (exit {proc.returncode}): {detail}")
+    finally:
+        if include_list_file is not None:
+            try:
+                include_list_file.unlink()
+            except OSError:
+                pass
 
     if include_files and not any(
         p.name != "$PLUGINSDIR" for p in staging_dir.iterdir()
@@ -1933,19 +1962,22 @@ def atomic_deploy_staged_tree(
     base_install_dir: Path,
     preserve_dirs: list[str],
     in_place: bool,
+    preserve_files: list[str] | None = None,
 ) -> None:
     """
     Deploys a verified staging tree into `target_dir` atomically:
       - In `in_place` mode: overlays files directly into `target_dir`, leaving
         any files the app manages itself untouched (e.g. a self-updating client).
       - In clean-replace mode: moves existing `target_dir` aside into a rollback
-        backup first, copies the new tree, restores `preserve_dirs`, and only
-        deletes the rollback backup once the new tree is completely in place.
-        If any step fails, the previous `target_dir` is restored intact.
+        backup first, copies the new tree, restores `preserve_dirs` and
+        `preserve_files`, and only deletes the rollback backup once the new tree
+        is completely in place. If any step fails, the previous `target_dir` is
+        restored intact.
 
     An empty staging tree is always rejected so a misconfigured `extract_include`
     can never wipe or blank out an existing installation.
     """
+    preserve_files = preserve_files or []
     if in_place or not target_dir.exists():
         copy_tree_contents(source_root, target_dir)
         for rel_name in preserve_dirs:
@@ -1956,6 +1988,20 @@ def atomic_deploy_staged_tree(
     prev_backup = rollback_root / "previous"
     moved_previous = False
 
+    def restore_path(rel_name: str, create_missing_dir: bool) -> None:
+        preserved_src = prev_backup / rel_name
+        preserved_dst = target_dir / rel_name
+        if preserved_src.exists():
+            if preserved_dst.exists():
+                if preserved_dst.is_dir():
+                    shutil.rmtree(preserved_dst)
+                else:
+                    preserved_dst.unlink()
+            preserved_dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(preserved_src), str(preserved_dst))
+        elif create_missing_dir and not preserved_dst.exists():
+            preserved_dst.mkdir(parents=True, exist_ok=True)
+
     try:
         shutil.move(str(target_dir), str(prev_backup))
         moved_previous = True
@@ -1963,18 +2009,9 @@ def atomic_deploy_staged_tree(
         copy_tree_contents(source_root, target_dir)
 
         for rel_name in preserve_dirs:
-            preserved_src = prev_backup / rel_name
-            preserved_dst = target_dir / rel_name
-            if preserved_src.exists():
-                if preserved_dst.exists():
-                    if preserved_dst.is_dir():
-                        shutil.rmtree(preserved_dst)
-                    else:
-                        preserved_dst.unlink()
-                preserved_dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(preserved_src), str(preserved_dst))
-            else:
-                preserved_dst.mkdir(parents=True, exist_ok=True)
+            restore_path(rel_name, create_missing_dir=True)
+        for rel_name in preserve_files:
+            restore_path(rel_name, create_missing_dir=False)
     except Exception:
         if moved_previous and prev_backup.exists():
             if target_dir.exists():
@@ -2016,7 +2053,8 @@ def _extract_nested_member(
         detail = (proc.stderr or proc.stdout or "").strip()
         raise RuntimeError(f"Failed to extract '{match}' (exit {proc.returncode}): {detail}")
 
-    inner = holder / Path(match).name
+    inner = holder / match
+    ensure_safe_subpath(holder, inner)
     if not inner.exists():
         raise RuntimeError(f"Expected '{match}' after extraction but it is missing.")
     return inner
@@ -2035,6 +2073,7 @@ def install_archive_or_file(
     extract_include: list[str] | None,
     sink: ProgressSink,
     nested_archive: str | None = None,
+    preserve_files: list[str] | None = None,
 ) -> None:
     staging_dir = make_sandbox_temp_dir(base_install_dir, prefix="stage_")
     try:
@@ -2069,7 +2108,14 @@ def install_archive_or_file(
             source_root = staging_dir
 
         sink.set_detail(f"deploying to {app_dir.name}")
-        atomic_deploy_staged_tree(source_root, app_dir, base_install_dir, preserve_dirs, in_place)
+        atomic_deploy_staged_tree(
+            source_root,
+            app_dir,
+            base_install_dir,
+            preserve_dirs,
+            in_place,
+            preserve_files=preserve_files,
+        )
     finally:
         cleanup_sandbox_temp_dir(staging_dir, base_install_dir)
 
@@ -2754,6 +2800,7 @@ def install_app_worker(
     app_dir = (base_install_dir / app_id).resolve()
     archive_type = str(app.get("archive_type", "zip")).lower()
     preserve_dirs = [] if force_reinstall else app.get("preserve_dirs", [])
+    preserve_files = [] if force_reinstall else app.get("preserve_files", [])
     in_place = False if force_reinstall else bool(app.get("in_place", False))
 
     external_files_created: list[str] = []
@@ -2878,6 +2925,7 @@ def install_app_worker(
                 target_filename=target_name,
                 extract_include=app.get("extract_include"),
                 nested_archive=app.get("nested_archive"),
+                preserve_files=preserve_files,
                 sink=reporter,
             )
         finally:
@@ -2954,7 +3002,7 @@ def install_app_worker(
                         icon_location = f"{target_path},0"
 
                 sc_filename = f"{sc['name']}.lnk"
-                args = sc.get("args", "")
+                args = sc.get("args", "").replace("{app_dir}", str(app_dir))
                 via_cmd = bool(sc.get("via_cmd", False))
 
                 sm_lnk = (start_menu_root / sc_filename).resolve()
@@ -2985,7 +3033,7 @@ def install_app_worker(
                 if not run_target:
                     raise FileNotFoundError(f"Post-install target not found: {post_run['target']}")
                 reporter.set_detail(run_target.name)
-                run_args = post_run.get("args", "")
+                run_args = post_run.get("args", "").replace("{app_dir}", str(app_dir))
                 cmd = [str(run_target)] + ([run_args] if run_args else [])
                 if post_run.get("wait", False):
                     subprocess.run(cmd, cwd=str(run_target.parent), check=False)

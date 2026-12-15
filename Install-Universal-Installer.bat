@@ -68,17 +68,23 @@ if !UI_SIZE! LSS 1024 (
 
 REM --- 4. Find a usable Python (system first, then portable) ----------------
 set "UI_PY="
+set "UI_PY_ARGS="
+set "UI_PY_RAW="
 
-python --version >nul 2>nul
+REM Check that Python 3 actually executes (avoids the Windows Store alias stub).
+python -c "import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)" >nul 2>nul
 if not errorlevel 1 (
     set "UI_PY=python"
+    set "UI_PY_RAW=1"
     echo   [i] Using system Python.
     goto :have_python
 )
 
-py -3 --version >nul 2>nul
+py -3 -c "import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)" >nul 2>nul
 if not errorlevel 1 (
-    set "UI_PY=py -3"
+    set "UI_PY=py"
+    set "UI_PY_ARGS=-3"
+    set "UI_PY_RAW=1"
     echo   [i] Using system Python (py launcher).
     goto :have_python
 )
@@ -128,7 +134,11 @@ REM --- 6. Run the installer -------------------------------------------------
 echo   [i] Starting Universal-Installer...
 echo.
 pushd "%UI_APPS_DIR%"
-%UI_PY% "%UI_SCRIPT%" %*
+if defined UI_PY_RAW (
+    %UI_PY% %UI_PY_ARGS% "%UI_SCRIPT%" --skip-self-update %*
+) else (
+    "%UI_PY%" "%UI_SCRIPT%" --skip-self-update %*
+)
 set "UI_EXIT=%ERRORLEVEL%"
 popd
 goto :after_run
@@ -137,7 +147,11 @@ goto :after_run
 echo   [i] Starting Web mode...
 echo.
 pushd "%UI_APPS_DIR%"
-%UI_PY% "%UI_SCRIPT%" --serve
+if defined UI_PY_RAW (
+    %UI_PY% %UI_PY_ARGS% "%UI_SCRIPT%" --serve --skip-self-update
+) else (
+    "%UI_PY%" "%UI_SCRIPT%" --serve --skip-self-update
+)
 set "UI_EXIT=%ERRORLEVEL%"
 popd
 

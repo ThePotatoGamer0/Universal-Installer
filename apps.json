@@ -223,14 +223,16 @@
       "install_once": true,
       "preserve_dirs": [
         "instances",
-        "accounts.json",
-        "prismlauncher.cfg",
         "java",
         "icons",
         "logs",
         "mods",
         "resourcepacks",
         "shaderpacks"
+      ],
+      "preserve_files": [
+        "accounts.json",
+        "prismlauncher.cfg"
       ],
       "bin_dirs": [],
       "wrappers": [],
@@ -292,7 +294,9 @@
         "themes",
         "userDefineLangs",
         "functionList",
-        "backup",
+        "backup"
+      ],
+      "preserve_files": [
         "session.xml",
         "config.xml"
       ],
@@ -434,7 +438,7 @@
       "id": "krita",
       "name": "Krita",
       "description": "A painting and illustration program.",
-      "warning": "May not launch without a specfic display setting (QT_OPENGL='angle')",
+      "warning": "May not launch without a specific display setting (QT_OPENGL='angle')",
       "tags": [
         "Art"
       ],
@@ -473,7 +477,7 @@
       "archive_type": "zip",
       "strip_root_folder": true,
       "preserve_dirs": [
-        "config"
+        "portable"
       ],
       "bin_dirs": [],
       "wrappers": [],
@@ -515,7 +519,7 @@
           "name": "Vivaldi",
           "target": "vivaldi.exe",
           "icon": "vivaldi.exe",
-          "args": ""
+          "args": "--user-data-dir=\"{app_dir}\\User Data\""
         }
       ],
       "context_menus": []
@@ -644,7 +648,7 @@
           "name": "Brave",
           "target": "brave.exe",
           "icon": "brave.exe",
-          "args": ""
+          "args": "--user-data-dir=\"{app_dir}\\User Data\""
         }
       ],
       "context_menus": []
@@ -673,7 +677,7 @@
           "name": "Opera",
           "target": "opera.exe",
           "icon": "opera.exe",
-          "args": ""
+          "args": "--user-data-dir=\"{app_dir}\\User Data\""
         }
       ],
       "context_menus": []
@@ -682,7 +686,7 @@
       "id": "chromium",
       "name": "Chromium",
       "description": "A web browser. The open source project most of the browsers on this list are built from.",
-      "info": "This stable build has no updater of its own, so the installer replaces it when a new stable version is out.",
+      "info": "This stable build (Chrome for Testing) has no updater of its own, so the installer replaces it when a new stable version is out.",
       "tags": [
         "Browser"
       ],
@@ -703,7 +707,7 @@
           "name": "Chromium",
           "target": "chrome.exe",
           "icon": "chrome.exe",
-          "args": ""
+          "args": "--user-data-dir=\"{app_dir}\\User Data\""
         }
       ],
       "context_menus": []

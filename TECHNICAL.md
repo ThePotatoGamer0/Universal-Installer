@@ -175,16 +175,17 @@ Top-level keys: `install_dir`, `start_menu_subfolder`, `create_desktop_shortcuts
 | `extract_include` | **7z only.** Case-insensitive allow-list of paths/globs to extract. |
 | `nested_archive` | **7z only.** Name of an inner archive inside the downloaded file (e.g. `vivaldi.7z`). When set, that member is extracted first and `extract_include`/`strip_root_folder` apply to its contents. Use for wrapper installers that bundle the real payload as a nested archive. |
 | `preserve_dirs` | Folders kept across a clean reinstall (e.g. `data`). |
+| `preserve_files` | Individual files kept across a clean reinstall (e.g. `accounts.json`, `config.xml`). |
 | `in_place` | Overlay files instead of replacing the folder. |
 | `install_once` | Seed the app once; skip later runs if it is installed and unchanged (for self-updating apps like Steam). |
 | `sha256` | Optional checksum: a 64-hex string, or an object mapping a filename substring to a digest. |
 | `bin_dirs`, `wrappers` | Add to user PATH; generate `.cmd`/`.bat` wrappers. `{app_dir}` is substituted. |
-| `shortcuts`, `context_menus` | Start-menu/desktop shortcuts and Explorer context-menu entries (per-user, HKCU). |
+| `shortcuts`, `context_menus` | Start-menu/desktop shortcuts and Explorer context-menu entries (per-user, HKCU). Shortcut `args` may contain `{app_dir}`. |
 | `post_install_run` | `{target, args, wait}` run once after install. |
 | `auto_update` | Set `false` to exclude from update checks. |
 | `hidden` | Keep the app out of the manual install picker (still recognized as installed, and listed for uninstall). |
 | `description`, `tags` | Cosmetic only; ignored by the installer. Used by the website's app list (`site/apps.html`). |
-| `tested` | `"Confirmed"` (tested and working) or `"Untested"` (present but not verified). Cosmetic; shown as a badge on the website's app list. Missing values are shown as Untested. |
+| `tested` | `"Confirmed"` (tested and working), `"Untested"` (present but not verified), or `"Broken"` (currently does not work). Cosmetic; shown as a badge on the website's app list. Missing values are shown as Untested. |
 | `warning` | Optional caveat shown with a warning triangle on the website's app list (e.g. features that need admin rights). Cosmetic; ignored by the installer. |
 | `info` | Optional extra detail (how the app works, requirements) shown behind an info icon on the website's app list. Keep `description` focused on what the app is and put technical context here. Cosmetic; ignored by the installer. |
 
@@ -211,7 +212,7 @@ Each app installs in these steps, surfaced on the live multi-app board:
 3. Download into `~/Documents/Apps/.tmp`, verify `Content-Length` and any `sha256`.
 4. Extract into staging and **atomically deploy** into `~/Documents/Apps/<id>`:
    a rollback backup is kept until the new tree is fully in place, and
-   `preserve_dirs` are carried over. An empty staging tree is always rejected.
+   `preserve_dirs` / `preserve_files` are carried over. An empty staging tree is always rejected.
 5. Set up the icon, wrappers, user PATH, shortcuts and context menus.
 6. Optionally run `post_install_run` (skipped for background updates).
 7. Record a per-app receipt in `install_log.json` (used for clean uninstall and

@@ -22,7 +22,10 @@ Alternatively, import the repo in the Vercel dashboard and set the project
 
 ## How the download works
 
-The download button links directly to
-`https://raw.githubusercontent.com/ThePotatoGamer0/Universal-Installer/main/Install-Universal-Installer.bat`,
-so the page is fully static and needs no backend. Keep that URL in the small
-script at the bottom of `index.html` in sync with the repo and branch.
+The download button fetches
+`https://raw.githubusercontent.com/ThePotatoGamer0/Universal-Installer/main/Install-Universal-Installer.bat`
+into a Blob and saves it as `Install-Universal-Installer.bat`. This is needed
+because browsers ignore the `download` attribute on cross-origin links and show
+GitHub's raw text view instead. The page stays fully static and needs no
+backend. Keep that URL in the small script at the bottom of `index.html` in sync
+with the repo and branch.

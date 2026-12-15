@@ -101,9 +101,11 @@
   }
   .status.confirmed { color: #1a7f37; border: 1px solid #1a7f37; }
   .status.untested { color: #9a6700; border: 1px solid #9a6700; }
+  .status.broken { color: #cf222e; border: 1px solid #cf222e; }
   @media (prefers-color-scheme: dark) {
     .status.confirmed { color: #6fd08c; border-color: #6fd08c; }
     .status.untested { color: #e3b341; border-color: #e3b341; }
+    .status.broken { color: #ff7b72; border-color: #ff7b72; }
   }
   .install {
     margin-left: auto;
@@ -188,6 +190,7 @@
   <p class="muted" style="font-size:15px">
     <strong>Confirmed</strong> means it has been tested and works.
     <strong>Untested</strong> means it is available but not checked yet.
+    <strong>Broken</strong> means it currently does not install or work.
   </p>
 
   <label for="search" class="muted" style="font-size:15px">Search</label>
@@ -362,10 +365,14 @@
       title.className = "title";
       title.textContent = app.name;
 
-      const confirmed = app.tested === "Confirmed";
+      const tested = app.tested === "Confirmed"
+        ? "confirmed"
+        : (app.tested === "Broken" ? "broken" : "untested");
       const badge = document.createElement("span");
-      badge.className = "status " + (confirmed ? "confirmed" : "untested");
-      badge.textContent = confirmed ? "Confirmed" : "Untested";
+      badge.className = "status " + tested;
+      badge.textContent = tested === "confirmed"
+        ? "Confirmed"
+        : (tested === "broken" ? "Broken" : "Untested");
       title.appendChild(badge);
 
       // In Web mode (?web=1&port=..&token=..) this POSTs to the local

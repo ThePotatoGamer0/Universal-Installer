@@ -156,9 +156,30 @@
 </div>
 
 <script>
-  // The download button points at the raw file on GitHub, so this page needs no backend.
-  document.getElementById("download").href =
+  // Fetch the raw file and save it as a Blob: a cross-origin link ignores the
+  // download attribute, which makes browsers open GitHub's raw text view instead.
+  const launcherUrl =
     "https://raw.githubusercontent.com/ThePotatoGamer0/Universal-Installer/main/Install-Universal-Installer.bat";
+  const downloadLink = document.getElementById("download");
+  downloadLink.href = launcherUrl;
+  downloadLink.addEventListener("click", async (event) => {
+    event.preventDefault();
+    try {
+      const response = await fetch(launcherUrl, { cache: "no-store" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const blobUrl = URL.createObjectURL(await response.blob());
+      const tempLink = document.createElement("a");
+      tempLink.href = blobUrl;
+      tempLink.download = "Install-Universal-Installer.bat";
+      document.body.appendChild(tempLink);
+      tempLink.click();
+      tempLink.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } catch (err) {
+      // Fall back to the raw URL if fetching is blocked.
+      window.location.href = launcherUrl;
+    }
+  });
 </script>
 </body>
 </html>
